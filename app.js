@@ -341,9 +341,11 @@ var img = typeof x.img === 'string' && IMG_RE.test(x.img) ? x.img : '';
 var tg = cleanTags(x.tags), role = roleOfTags(tg) || defaultRole(x);
 tg = [role].concat(tg.filter(function (t) { return ROLE_TAGS.indexOf(t) < 0; }));
 if (role === 'PJ') x = Object.assign({}, x, { cat: '' }); else if (!x.cat || x.cat !== ROLE_CAT[role]) x = Object.assign({}, x, { cat: ROLE_CAT[role] });
-return { id: String(id), tags: tg, kind: role === 'PJ' ? 'pj' : 'mj', name: String(x.name || 'Sans nom'), ac: int(x.ac, 10), hp: Math.max(1, int(x.hp, 1)), b: int(x.b, 0), notes: String(x.notes || ''), img: img,
+var nl = { id: String(id), tags: tg, kind: role === 'PJ' ? 'pj' : 'mj', name: String(x.name || 'Sans nom'), ac: int(x.ac, 10), hp: Math.max(1, int(x.hp, 1)), b: int(x.b, 0), notes: String(x.notes || ''), img: img,
 ct: String(x.ct || ''), x: x.x && typeof x.x === 'object' && !Array.isArray(x.x) ? x.x : null,
 cat: ['Monstres', 'Animaux', 'PNJ'].indexOf(x.cat) >= 0 ? x.cat : '', type: String(x.type || ''), fp: String(x.fp || ''), z: ['TP', 'P', 'M', 'G', 'TG', 'Gig'].indexOf(x.z) >= 0 ? x.z : 'M' };
+if (x.hpc != null) nl.hpc = int(x.hpc, 0); if (x.hpt != null) nl.hpt = int(x.hpt, 0);   /* lot 7 : PV actuels / temporaires (pv-modele.js) */
+return nl;
 }
 function sortLib() { lib.sort(function (a, b) { return a.name.localeCompare(b.name, 'fr'); }); }
 
@@ -355,7 +357,7 @@ if ($('psync')) $('psync').textContent = t[syncState] || '';
 }
 function save() {
 try { localStorage.setItem(LS_KEY, JSON.stringify(S)); } catch (e) { /* stockage indisponible */ }
-if (docRef && !csLave) { dbDirty = true; clearTimeout(dbTimer); dbTimer = setTimeout(flushDb, 120); }
+if (docRef && !csLave) { dbDirty = true; clearTimeout(dbTimer); dbTimer = setTimeout(flushDb, 120); try { if (window.tylPV) window.tylPV.mirror(); } catch (e) { /* ignoré */ } }
 }
 function flushDb() {
 if (csLave) { dbDirty = false; return; }
@@ -468,6 +470,7 @@ var old = libById(e.id), tg = cleanTags(e.tags || (old && old.tags) || []);
 try { if (old) shBakPut(old); } catch (er) { /* sauvegarde locale facultative */ }
 var body = { tags: tg, kind: e.kind, name: e.name, ac: e.ac, hp: e.hp, b: e.b, notes: e.notes, img: e.img, cat: e.cat || '', type: e.type || '', fp: e.fp || '', z: e.z || 'M', ct: e.ct || (old && old.ct) || '' };
 if (e.x) body.x = e.x; else if (old && old.x) body.x = old.x;
+if (window.tylPV) window.tylPV.keep(body, e, old);   /* lot 7 : hpc / hpt conservés, plafonnés au PV max */
 if (body.x && old && old.x && old.x.sheet && body.x.sheet === undefined) { body.x = Object.assign({}, body.x, { sheet: old.x.sheet }); }
 if (libCol) {
 libMsg('');
@@ -645,14 +648,16 @@ function undo() {
 if (!undoStack.length) return;
 mutSeq++;
 redoStack.push(JSON.stringify(S)); if (redoStack.length > 30) redoStack.shift();
-var md0 = S.mode; S = normalize(JSON.parse(undoStack.pop())); csKeepMode(md0);
+var md0 = S.mode, won0 = !!S.won; S = normalize(JSON.parse(undoStack.pop())); csKeepMode(md0);
+if (won0 && !S.won && window.tylPV) window.tylPV.restart(S, true);   /* lot 7 : victoire annulée = les PJ repartent de leur fiche */
 render(); save(); uxToast('↶ Action annulée');
 }
 function redo() {
 if (!redoStack.length) return;
 mutSeq++;
 undoStack.push(JSON.stringify(S)); if (undoStack.length > 30) undoStack.shift();
-var md1 = S.mode; S = normalize(JSON.parse(redoStack.pop())); csKeepMode(md1);
+var md1 = S.mode, won1 = !!S.won; S = normalize(JSON.parse(redoStack.pop())); csKeepMode(md1);
+if (won1 && !S.won && window.tylPV) window.tylPV.restart(S, true);
 render(); save(); uxToast('↷ Action rétablie');
 }
 function uxToast(t) {
@@ -675,6 +680,8 @@ id: uid(), name: name, base: base, libId: o.libId || '', cid: o.cid || '', owner
 init: init != null ? init : d(20) + o.b, conds: [], notes: '', ds: { s: 0, f: 0 }
 };
 if (o.hid) c0.hid = 1;
+if (kind === 'pj' && o.libId && o.hpc == null) { var fe = libById(o.libId); if (fe && fe.hpc != null) o = { hpc: fe.hpc, hpt: fe.hpt }; }   /* toute entrée liée à une fiche part des PV de la fiche */
+if (kind === 'pj' && o.hpc != null && window.tylPV) window.tylPV.start(c0, o);   /* lot 7 : PV de départ = PV de la fiche */
 return c0;
 }
 function addCreatures(o, kind, qty, init) {
@@ -691,7 +698,7 @@ mutate(function () { made.forEach(function (c) { S.combatants.push(c); }); pets.
 return 'Ajout : ' + (qty > 1 ? qty + ' × ' + o.n : o.n);
 });
 }
-function entryToO(e) { return { n: e.name, ac: e.ac, hp: e.hp, b: e.b, libId: e.id }; }
+function entryToO(e) { return { n: e.name, ac: e.ac, hp: e.hp, b: e.b, libId: e.id, hpc: e.hpc, hpt: e.hpt }; }
 function addGroup() {
 var present = {};
 S.combatants.forEach(function (c) { if (c.kind === 'pj') { present[c.base] = true; if (c.libId) present[c.libId] = true; } });
@@ -786,6 +793,7 @@ var f = null;
 for (var j = 0; j < list.length; j++) if (ok(list[j])) { if (surp(list[j])) continue; f = list[j]; break; }
 if (!wasGap && (!S.round || S.round <= 1)) rcClearAll();
 S.gap = 0; S.gapN = '';
+if (S.won && window.tylPV) window.tylPV.restart(S);   /* lot 7 : les PJ repartent de leur fiche */
 S.activeId = (f || list[0]).id; ecoReset(f || list[0]); S.won = null; crClear();
 if (!S.round || S.round < 1) S.round = 1;
 durBegin(f || list[0]);
@@ -4472,7 +4480,7 @@ cat: ROLE_CAT[roleOfTags(v.tags || []) || 'Monstre'], type: T === 'mj' ? v.type 
 };
 libSave(e, cform.base, function () {
 cMsg = name + ' enregistré' + (T === 'pj' ? ' dans le groupe.' : ' dans le bestiaire (' + def.cat + ').');
-if (addAfter) { addCreatures({ n: e.name, ac: e.ac, hp: e.hp, b: e.b, libId: e.id }, e.kind, 1, null); cMsg += ' Ajouté au combat.'; }
+if (addAfter) { var ao = entryToO(e), ale = libById(e.id); if (ale) { ao.hpc = ale.hpc; ao.hpt = ale.hpt; } addCreatures(ao, e.kind, 1, null); cMsg += ' Ajouté au combat.'; }   /* lot 7 : PV de départ = PV de la fiche */
 finishCreate(T);
 });
 return;
@@ -7824,7 +7832,7 @@ var c = myC(), act = byId(S.activeId), kid = c && act && act.owner === c.id ? ac
 if (pv.pending && (S.log[0] || '') !== pv.logHead) pv.pending = '';
 var h = '', hb = '', hj = '', ho = '';
 hb += '<div class="turnbanner' + (myTurn ? ' me' : '') + '">' + (myTurn ? (kid ? 'Ton compagnon joue : ' + esc(kid.name) + ' !' : 'C\'est ton tour, ' + esc(c.name) + ' !') : act ? 'Au tour de ' + esc(act.name) : (c ? 'En attente du premier tour du MJ' : 'Le combat n\'a pas commencé')) + '</div>';
-var hp = c ? c.hp : e.hp, mx = c ? c.max : e.hp, pct = Math.max(0, Math.min(100, Math.round(hp / mx * 100)));
+var hp = c ? c.hp : (window.tylPV ? window.tylPV.hpOf(e) : e.hp), mx = c ? c.max : e.hp, pct = Math.max(0, Math.min(100, Math.round(hp / mx * 100)));
 h += '<section class="box"><div class="mecard">' + avatar(e.img, e.name, 'pj', 'lg') + '<div style="min-width:0"><h2>' + esc(e.name) + '</h2>' +
 '<div class="hpline"><div class="hpbar ' + (pct <= 25 ? 'bad' : pct <= 50 ? 'warn' : '') + '" role="img" aria-label="PV ' + hp + ' sur ' + mx + '"><i style="width:' + pct + '%"></i></div><b>' + hp + ' / ' + mx + (c && c.temp ? ' (+' + c.temp + ')' : '') + '</b></div>' +
 '<div class="muted">CA ' + (c ? c.ac : e.ac) + ' · Init. ' + (c ? c.init : '—') + '</div></div></div>';
@@ -7853,6 +7861,7 @@ return '<li class="' + (S.activeId === x.id ? 'act ' : '') + (c && x.id === c.id
 }
 var showR = true;
 $('pvStatus').innerHTML = h;
+try { if (window.tylPV) window.tylPV.paint(); } catch (er) { /* ignoré */ }
 $('pvStatusR').innerHTML = (showR ? hb : '') + hj + (showR ? ho : '');
 $('pvRight').hidden = !showR; $('pvMain').classList.toggle('two', showR);
 if (pv.ar && pv.ar.tk !== S.activeId + ':' + S.round) pv.ar = null;
@@ -9551,7 +9560,7 @@ var label = (pr.name || '') + (pr.email ? (pr.name ? ' · ' : '') + pr.email : '
 var min = pl ? Math.max(0, Math.round((Date.now() - int(pl.at, 0)) / 60000)) : -1;
 var seenTxt = min < 0 ? '' : min < 2 ? ' · ● en ligne' : ' · vue il y a ' + (min < 120 ? min + ' min' : Math.round(min / 60) + ' h');
 var cur = as && as.pid ? libById(as.pid) : null;
-var st = cur ? 'Personnage : <b>' + esc(cur.name) + '</b>' + ' ' + inspBadge(cur) : as && as.create ? 'Autorisée à créer son personnage (1 fois)' : 'En attente de ton choix';
+var st = cur ? 'Personnage : <b>' + esc(cur.name) + '</b>' + ' ' + inspBadge(cur) + (window.tylPV && window.tylPV.line(cur) ? ' <span class="pvmj">' + esc(window.tylPV.line(cur)) + '</span>' : '') : as && as.create ? 'Autorisée à créer son personnage (1 fois)' : 'En attente de ton choix';
 var opts = '<option value="">— Attribuer un personnage —</option>' + pjs.map(function (x) { return '<option value="' + esc(x.id) + '"' + (as && as.pid === x.id ? ' selected' : '') + '>' + esc(x.name) + (taken[x.id] && taken[x.id] !== id ? ' (déjà pris)' : '') + '</option>'; }).join('');
 return '<li class="plrow"><div><b>' + esc(label) + '</b><span class="muted">' + seenTxt + '</span></div><div class="muted">' + st + '</div><div class="plctl"><select data-asg="pid" data-u="' + esc(id) + '" aria-label="Attribuer un personnage">' + opts + '</select>' +
 '<button type="button" class="btn sm" data-asg="create" data-u="' + esc(id) + '">Autoriser à créer</button>' +
@@ -13897,6 +13906,15 @@ spells: renderPvSpells, render: render,
 pjs: function () { return lib.filter(function (e) { return hasTag(e, 'PJ') && e.x; }); }, byId: libById, code: function (n) { return CLASS_CODE[n] || ''; },
 cap: function (n, lv) { var c = classByName(/^Druide/.test(n) ? 'Druide' : n); return c ? spellCounts(c, lv, 0).slots.length : 9; },
 ed: { levels: classesFromX, ents: spedEnts, ok: spedOk, onList: spedOnList, model: spedModel, lock: spedLock, entOf: spedEnt, norm: spedNorm, over: spedOver, draft: spedD, setDraft: function (id, d) { SPED[id] = d; }, put: spedPut, save: spedSave, ui: spedU, refresh: spedRefresh, rest: function (e) { return tkUse(e).lr; }, mine: function (e, r) { return spHas(e, r); } }
+});
+} catch (e) { /* ignoré */ }
+try {
+if (window.tylPV && window.tylPV.bind) window.tylPV.bind({
+role: function () { return role; }, esc: esc, entry: myEntry, lib: function () { return lib; }, S: function () { return S; },
+/* écriture de la fiche : uniquement hpc / hpt, en fusion (update), jamais la fiche entière */
+write: function (id, patch) { if (!libCol) return Promise.reject(new Error('hors ligne')); return libCol.doc(id).update(patch); },
+canWrite: function () { return !!libCol && isOwner !== false; },
+notify: function (t) { try { uxToast(t); } catch (e) { /* ignoré */ } }
 });
 } catch (e) { /* ignoré */ }
 initStorage();

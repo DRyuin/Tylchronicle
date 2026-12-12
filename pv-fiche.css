@@ -1,0 +1,25 @@
+/* pv-fiche.css : bloc « Mes points de vie » (hors combat) de la joueuse. Charte inchangée (variables de style.css). */
+.tylpv { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.tylpv[hidden] { display: none !important; }
+#viewPlayer:not(.pvtabs) #tylPvB { display: none; }
+.tylpv h2 { font-family: var(--font-display); font-size: 1.25rem; margin: 0; }
+.tylpv .muted { color: var(--muted); }
+.tylpv-val { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.tylpv-hp { font-size: 1.5rem; white-space: nowrap; }
+.tylpv-tmp { font-size: 1rem; color: var(--muted); }
+.tylpv-zero { font-weight: 700; color: var(--bad); }
+.tylpv .tylpv-bar { flex: none; width: 100%; height: 14px; border-radius: 7px; }
+.tylpv-lbl { flex: 1 1 100%; font-size: .95rem; color: var(--muted); margin: 0; }
+.tylpv-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tylpv .btn { min-height: 44px; min-width: 44px; justify-content: center; font-size: 1rem; }
+.tylpv-row .tylpv-b { flex: 1 1 56px; }
+.tylpv-in { flex: 1 1 120px; min-width: 0; min-height: 44px; padding: 6px 10px; font-size: 1rem; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.tylpv-confirm { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px; border-radius: 10px; background: var(--brass-soft); border: 1px solid var(--brass); }
+.tylpv-confirm[hidden] { display: none; }
+.tylpv-confirm p { margin: 0; flex: 1 1 100%; }
+.tylpv-st { margin: 0; font-size: .95rem; color: var(--muted); min-height: 1.4em; }
+.tylpv-st.err { color: var(--bad); }
+.tylpv-comb { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--line); font-weight: 700; }
+.tylpv-row[aria-label^="Modifier mes PV actuels"] { display: grid; grid-template-columns: repeat(6, minmax(44px, 1fr)); gap: 6px; }
+@media (max-width: 430px) { .tylpv-row[aria-label^="Modifier mes PV actuels"] { grid-template-columns: repeat(3, 1fr); } }
+.pvmj { font-weight: 700; color: var(--pj); white-space: nowrap; }
