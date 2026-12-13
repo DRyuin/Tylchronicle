@@ -4646,7 +4646,7 @@ return Promise.all([u.isOwner(), u.id ? u.id() : null]);
 if (r) { isOwner = !!r[0]; myViewer = r[1] || ''; }
 if (isOwner === false) role = 'joueur';
 if (!myViewer) { try { myViewer = localStorage.getItem('tylchronicle-vid-v1') || ''; if (!myViewer) { myViewer = uid() + uid(); localStorage.setItem('tylchronicle-vid-v1', myViewer); } } catch (e) { myViewer = uid() + uid(); } }
-applyRole(); procActs(); announce(); asgWatch(); mjHeartbeat(); signOutUi(); acctUi(); boardUi(); boardPlayerUi();
+applyRole(); procActs(); announce(); asgWatch(); mjHeartbeat(); signOutUi(); acctUi(); boardUi(); boardPlayerUi(); livreUi();
 }).catch(function () { applyRole(); });
 }
 function boardLoad(src, cb) {
@@ -4669,6 +4669,29 @@ function boardPlayerUi() {
 if (isOwner !== false || !$('pvBoardBtn')) return;
 if (!window.tylBoardPlayer) { boardLoad('tableau-joueuse.js', boardPlayerUi); return; }
 window.tylBoardPlayer.init();
+}
+/* lot 9 : « Mon livre » : dès que le bouton s'affiche, le navigateur précharge (en basse priorité, sans exécuter) livre.js et ses modules : le premier clic ne les attend plus.
+   tableau-modele.js est déjà chargé par la page. */
+function livrePrefetch() {
+if (document.documentElement.getAttribute('data-livre-pf')) return;
+document.documentElement.setAttribute('data-livre-pf', '1');
+setTimeout(function () {
+['livre.js', 'livre-modele.js', 'tableau-vue.js', 'tableau-rendu.js', 'livre-rendu.js', 'livre-image.js', 'livre-file.js'].forEach(function (f) {
+try { var l = document.createElement('link'); l.rel = 'prefetch'; l.as = 'script'; l.href = f; document.head.appendChild(l); } catch (e) { /* ignoré */ }
+});
+}, 1200);
+}
+/* lot 9 : « Mon livre » (livre.js chargé au premier clic). Masqué si TYL_CONFIG.livre === false ou si le serveur l'a refusé pendant cette session (migration 022 absente). */
+function livreUi() {
+var b = $('pvLivreBtn');
+if (!b || isOwner !== false) return;
+if (window.TYL_CONFIG && window.TYL_CONFIG.livre === false) return;
+try { if (sessionStorage.getItem('tyl-livre-off') === '1') return; } catch (e) { /* ignoré */ }
+b.hidden = false;
+livrePrefetch();
+if (b.getAttribute('data-w')) return;
+b.setAttribute('data-w', '1');
+b.addEventListener('click', function () { if (window.tylLivre) { window.tylLivre.open(b); return; } boardLoad('livre.js', function () { if (window.tylLivre) window.tylLivre.open(b); }); });
 }
 function acctUi() {
 var ids = ['tabAcct', 'pvAcctBtn'], i;

@@ -12,6 +12,7 @@
      use('db')     -> doc/collection, get/set/update/delete/add/onSnapshot
      use('room')   -> emit/on/connected/onConnection (+ stubs présence/join)
      use('assets') -> délégué à window.__tylAssets(client, {uid, isMj}) ou null
+     use('livres') -> délégué à window.__tylLivres(client, {uid}) ou null (images privées de Mon livre)
      use('sample') -> null (IA désactivée)
      autre nom     -> null
    Tant qu'aucune session Supabase n'existe, les promesses restent en
@@ -376,6 +377,7 @@
   function onSignedOut() {
     if (leaving || signedOut) return;
     signedOut = true;
+    livrePurge(true);   // session perdue sans l'avoir demandée : le cache du livre part, la file des envois en attente et ses images restent (ce qui n'est pas encore envoyé ne doit pas être perdu)
     rtRender();
     // Déconnexion non demandée ici (leaving faux) : le plus souvent une déconnexion faite sur un autre appareil ou navigateur.
     showLogin('Tu as été déconnecté (peut-être depuis un autre appareil ou navigateur). Reconnecte-toi.');
@@ -389,6 +391,7 @@
         hideLogin();
         rtRender();
         authSync();
+        try { window.dispatchEvent(new Event('tyl-session-back')); } catch (e0) { /* ignoré */ } // « Mon livre » renvoie alors ce qui attendait
         Object.keys(cols).forEach(function (k) { refresh(cols[k]); });
         if (roomNs && roomNs.__resume) roomNs.__resume();
         Object.keys(boardNs).forEach(function (k) { if (boardNs[k] && boardNs[k].__resume) boardNs[k].__resume(); });
@@ -482,10 +485,48 @@
     if (!uid) showLogin('Connexion au serveur impossible. Vérifie ta connexion puis réessaie.');
   });
 
+  // Lot 9 (audit M1) : le contenu de « Mon livre » (cache du sommaire et de la dernière page, file des envois en attente, images en attente dans IndexedDB) ne reste pas sur
+  // l'appareil après une déconnexion : tablette ou ordinateur partagé. La file n'est gardée que si la session est perdue SANS l'avoir demandée (rien ne doit être perdu).
+  // Tablette partagée : tout est limité au COMPTE COURANT (clés « …-<uid> » ou « …-<uid>#… », base IndexedDB « tyl-livre-<uid> »). Les files d'envois d'un AUTRE compte
+  // (session perdue, puis un autre compte s'est connecté) ne sont ni comptées pour l'avertissement, ni lues, ni effacées : elles attendent le retour de leur propriétaire
+  // (qui les rejoue puis les vide). Limite connue : sans retour, elles restent sur l'appareil (plafonnées à environ 2,5 Mo de textes et 5 Mo d'images).
+  function livreOwn(k, u) {
+    if (!u || !k || k.indexOf('tyl-livre-') !== 0 || k === 'tyl-livre-finger') return false;
+    return k.slice(-u.length) === u || k.indexOf('-' + u + '#') > 0;
+  }
+  function livreQueueLeft() {
+    try { var i, k, q = 'tyl-livre-q-' + uid; if (!uid) return false; for (i = 0; i < localStorage.length; i++) { k = localStorage.key(i); if (k && (k === q || k.indexOf(q + '#') === 0) && localStorage.getItem(k)) return true; } } catch (e) { /* ignoré */ }
+    return false;
+  }
+  // Rend une promesse : la suppression de la base IndexedDB du compte est TERMINÉE (ou refusée, ou trop longue : 2 s) avant le rechargement, qui l'aurait interrompue.
+  function livrePurge(keepQueue) {
+    var u = uid;
+    try { window.dispatchEvent(new CustomEvent('tyl-livre-purge', { detail: { keepQueue: !!keepQueue } })); } catch (e1) { /* ignoré : « Mon livre » n'est peut-être pas chargé */ }   // livre.js cesse d'écrire sur l'appareil
+    try {
+      var ks = [], i, k;
+      for (i = 0; i < localStorage.length; i++) { k = localStorage.key(i); if (livreOwn(k, u) && !(keepQueue && k.indexOf('tyl-livre-q-') === 0)) ks.push(k); }
+      for (i = 0; i < ks.length; i++) localStorage.removeItem(ks[i]);
+    } catch (e) { /* ignoré */ }
+    if (keepQueue || !u) return Promise.resolve(true);
+    return new Promise(function (res) {
+      var rq, fin = false, done = function (v) { if (!fin) { fin = true; res(v); } };
+      try {
+        if (!window.indexedDB) { done(true); return; }
+        later(function () { done(false); }, 2000);
+        rq = window.indexedDB.deleteDatabase('tyl-livre-' + u);
+        rq.onsuccess = function () { done(true); }; rq.onerror = function () { done(false); }; rq.onblocked = function () { /* un autre onglet la ferme (onversionchange) : on attend la fin ou les 2 s */ };
+      } catch (e2) { done(false); }
+    });
+  }
   window.tylSignOut = function () {
+    if (livreQueueLeft()) {
+      var ok = true;
+      try { ok = window.confirm('Des modifications de ton livre ne sont pas encore envoyées au serveur : si tu te déconnectes maintenant, elles seront perdues. Te déconnecter quand même ?'); } catch (e0) { ok = true; }
+      if (!ok) return Promise.resolve(false);
+    }
     leaving = true;
     stoDel('sessionStorage', GATE_KEY);
-    var done = function () { reload(); };
+    var done = function () { return livrePurge(false).then(reload, reload); };
     // Lot 6 : scope 'local' = cet appareil seulement. Sans option, supabase-js v2 vaut 'global' et ferme
     // TOUTES les sessions du compte (les autres appareils tombaient en « refresh_token_not_found »).
     try { return Promise.resolve(client.auth.signOut({ scope: 'local' })).then(done, done); } catch (e) { done(); return Promise.resolve(); }
@@ -2114,12 +2155,17 @@
             return typeof window.__tylAssets === 'function' ? (window.__tylAssets(client, { uid: uid, isMj: true }) || null) : null;
           } catch (e) { noteErr('assets', e); return null; }
         });
+      case 'livres':
+        // « Mon livre » (lot 9) : images PRIVÉES, bucket « livres », pour tout compte connecté (c'est la base qui décide : RLS storage). Jamais « assets ».
+        return profileRetry().then(function () {
+          try { return (uid && typeof window.__tylLivres === 'function') ? (window.__tylLivres(client, { uid: uid }) || null) : null; } catch (e) { noteErr('livres', e); return null; }
+        });
       default: return null; // 'sample' (IA désactivée) et noms inconnus
     }
   }
   function use(name) {
     name = String(name);
-    if (name !== 'db' && name !== 'user' && name !== 'room' && name !== 'assets' && name !== 'board' && name !== 'boardPing') {
+    if (name !== 'db' && name !== 'user' && name !== 'room' && name !== 'assets' && name !== 'livres' && name !== 'board' && name !== 'boardPing') {
       // Inconnu ou désactivé : null, sans attendre la connexion.
       return Promise.resolve(null);
     }
