@@ -4646,7 +4646,7 @@ return Promise.all([u.isOwner(), u.id ? u.id() : null]);
 if (r) { isOwner = !!r[0]; myViewer = r[1] || ''; }
 if (isOwner === false) role = 'joueur';
 if (!myViewer) { try { myViewer = localStorage.getItem('tylchronicle-vid-v1') || ''; if (!myViewer) { myViewer = uid() + uid(); localStorage.setItem('tylchronicle-vid-v1', myViewer); } } catch (e) { myViewer = uid() + uid(); } }
-applyRole(); procActs(); announce(); asgWatch(); mjHeartbeat(); signOutUi(); acctUi(); boardUi(); boardPlayerUi(); livreUi();
+applyRole(); procActs(); announce(); asgWatch(); mjHeartbeat(); signOutUi(); acctUi(); boardUi(); boardPlayerUi(); livreUi(); salleUi();
 }).catch(function () { applyRole(); });
 }
 function boardLoad(src, cb) {
@@ -4692,6 +4692,16 @@ livrePrefetch();
 if (b.getAttribute('data-w')) return;
 b.setAttribute('data-w', '1');
 b.addEventListener('click', function () { if (window.tylLivre) { window.tylLivre.open(b); return; } boardLoad('livre.js', function () { if (window.tylLivre) window.tylLivre.open(b); }); });
+}
+/* lot 10B : « Salle de lecture » du MJ (salle-lecture.js chargé au premier clic). Bouton masqué si TYL_CONFIG.salle === false ; jamais montré à une joueuse. */
+function salleUi() {
+var b = $('salleBtn');
+if (!b || isOwner === false) return;
+if (window.TYL_CONFIG && window.TYL_CONFIG.salle === false) return;
+b.hidden = false;
+if (b.getAttribute('data-w')) return;
+b.setAttribute('data-w', '1');
+b.addEventListener('click', function () { if (window.tylSalle) { window.tylSalle.open(b); return; } boardLoad('salle-lecture.js', function () { if (window.tylSalle) window.tylSalle.open(b); }); });
 }
 function acctUi() {
 var ids = ['tabAcct', 'pvAcctBtn'], i;

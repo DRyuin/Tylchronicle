@@ -13,6 +13,7 @@
      use('room')   -> emit/on/connected/onConnection (+ stubs présence/join)
      use('assets') -> délégué à window.__tylAssets(client, {uid, isMj}) ou null
      use('livres') -> délégué à window.__tylLivres(client, {uid}) ou null (images privées de Mon livre)
+     use('livresLecture') -> MJ seulement : window.__tylLivresLecture(client) (download d'un dossier de joueuse, aucune écriture), sinon null (lot 10B)
      use('sample') -> null (IA désactivée)
      autre nom     -> null
    Tant qu'aucune session Supabase n'existe, les promesses restent en
@@ -504,8 +505,8 @@
     try { window.dispatchEvent(new CustomEvent('tyl-livre-purge', { detail: { keepQueue: !!keepQueue } })); } catch (e1) { /* ignoré : « Mon livre » n'est peut-être pas chargé */ }   // livre.js cesse d'écrire sur l'appareil
     try {
       var ks = [], i, k;
-      for (i = 0; i < localStorage.length; i++) { k = localStorage.key(i); if (livreOwn(k, u) && !(keepQueue && k.indexOf('tyl-livre-q-') === 0)) ks.push(k); }
-      for (i = 0; i < ks.length; i++) localStorage.removeItem(ks[i]);
+      for (i = 0; i < localStorage.length; i++) { k = localStorage.key(i); if (livreOwn(k, u) && !(keepQueue && k.indexOf('tyl-livre-q-') === 0)) ks.push(k); else if (k && k.indexOf('tyl-salle-last-') === 0) ks.push(k); }
+      for (i = 0; i < ks.length; i++) localStorage.removeItem(ks[i]);   // lot 10 : « tyl-salle-last-<uid joueuse> » (dernière page lue par le MJ dans la Salle) part aussi ; les files « tyl-livre-q-* » ne sont pas touchées ici
     } catch (e) { /* ignoré */ }
     if (keepQueue || !u) return Promise.resolve(true);
     return new Promise(function (res) {
@@ -1739,7 +1740,16 @@
   // valeur choisie par la page (le serveur l'impose aussi : migration 013).
   function stampFrom(col, body) { if (col === 'actions' && uid) body.from = uid; return body; }
 
+  // Lot 10B : garde côté CLIENT, en plus de la base (RLS restrictive de 022). Le MJ LIT les livres des joueuses, il ne les écrit jamais ;
+  // une joueuse n'écrit jamais dans livrecom (commentaires du MJ). Refus AVANT tout envoi : aucune requête ne part.
+  function livreGuard(op, col) {
+    if (col === 'livre' && isMj()) return Promise.reject(dbErr('permission_denied', op + ' : le MJ ne modifie pas le livre d\'une joueuse'));
+    if (col === 'livrecom' && profile && !isMj()) return Promise.reject(dbErr('permission_denied', op + ' : seul le MJ écrit dans livrecom'));
+    return null;
+  }
+
   function doSet(col, id, data) {
+    var g0 = livreGuard('set', col); if (g0) return g0;
     var b = bodyOf(data, 'set');
     if (b.err) { noteErr('db.set', b.err); return Promise.reject(b.err); }
     var off = offline('set'); if (off) return off;
@@ -1766,6 +1776,7 @@
   }
 
   function doUpdate(col, id, data) {
+    var g0 = livreGuard('update', col); if (g0) return g0;
     var b = bodyOf(data, 'update');
     if (b.err) { noteErr('db.update', b.err); return Promise.reject(b.err); }
     var off = offline('update'); if (off) return off;
@@ -1794,6 +1805,7 @@
   // visible). Oui => la RLS a refusé => invalid_argument. Non => idempotent
   // (comme la plateforme : un doc absent ou invisible se supprime sans erreur).
   function doDelete(col, id) {
+    var g0 = livreGuard('delete', col); if (g0) return g0;
     var off = offline('delete'); if (off) return off;
     return enqueue(col + '\u0000' + id, function () {
       remember(col, id, null);
@@ -2158,14 +2170,19 @@
       case 'livres':
         // « Mon livre » (lot 9) : images PRIVÉES, bucket « livres », pour tout compte connecté (c'est la base qui décide : RLS storage). Jamais « assets ».
         return profileRetry().then(function () {
-          try { return (uid && typeof window.__tylLivres === 'function') ? (window.__tylLivres(client, { uid: uid }) || null) : null; } catch (e) { noteErr('livres', e); return null; }
+          try { return (uid && typeof window.__tylLivres === 'function') ? (window.__tylLivres(client, { uid: uid, isMj: isMj() }) || null) : null; } catch (e) { noteErr('livres', e); return null; }
+        });
+      case 'livresLecture':
+        // Lot 10B : « Salle de lecture » du MJ = LECTURE seule des images privées des joueuses (download d'un dossier <uid>/). null pour tout autre compte. Aucune écriture dans cette API.
+        return profileRetry().then(function () {
+          try { return (isMj() && typeof window.__tylLivresLecture === 'function') ? (window.__tylLivresLecture(client) || null) : null; } catch (e) { noteErr('livresLecture', e); return null; }
         });
       default: return null; // 'sample' (IA désactivée) et noms inconnus
     }
   }
   function use(name) {
     name = String(name);
-    if (name !== 'db' && name !== 'user' && name !== 'room' && name !== 'assets' && name !== 'livres' && name !== 'board' && name !== 'boardPing') {
+    if (name !== 'db' && name !== 'user' && name !== 'room' && name !== 'assets' && name !== 'livres' && name !== 'livresLecture' && name !== 'board' && name !== 'boardPing') {
       // Inconnu ou désactivé : null, sans attendre la connexion.
       return Promise.resolve(null);
     }
