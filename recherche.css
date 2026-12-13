@@ -1,0 +1,29 @@
+/* recherche.css : recherche globale (lot 11B). Charte inchangée (variables de style.css). Tout est préfixé #rcOv / .rc- : aucun style existant n'est modifié.
+   Mobile d'abord : options >= 44 px, champ >= 16 px (pas de zoom iOS), texte >= 14 px, aucun défilement horizontal, 100dvh, zones sûres, thèmes par les variables. */
+html.rc-lock, html.rc-lock body { overflow: hidden; overscroll-behavior: none; }
+#rcOv { position: fixed; inset: 0; z-index: 1100; box-sizing: border-box; max-width: 100vw; height: 100vh; height: 100dvh; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain;
+  background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 16px; line-height: 1.4;
+  padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+#rcOv[hidden] { display: none; }
+#rcOv *, #rcOv *::before, #rcOv *::after { box-sizing: border-box; }
+#rcOv p, #rcOv ul { margin: 0; padding: 0; }
+#rcOv :focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+#rcOv .rc-top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 8px; padding: calc(8px + env(safe-area-inset-top)) 12px 8px; background: var(--surface); border-bottom: 2px solid var(--brass); }
+#rcOv .rc-in { flex: 1 1 auto; min-width: 0; min-height: 48px; padding: 6px 14px; font-size: 1rem; border: 2px solid var(--brass); border-radius: 12px; background: var(--bg); color: var(--ink); }
+#rcOv .rc-x { flex: none; min-width: 44px; min-height: 44px; padding: 0 12px; font-size: 1.1rem; }
+#rcOv .rc-st { max-width: 720px; margin: 0 auto; padding: 10px 16px 4px; font-size: .95rem; color: var(--muted); }
+#rcOv .rc-list { list-style: none; max-width: 720px; margin: 0 auto; padding: 0 12px 40px; display: flex; flex-direction: column; gap: 6px; }
+#rcOv .rc-grp { margin: 12px 4px 2px; font-family: var(--font-display); font-size: .95rem; letter-spacing: .06em; text-transform: uppercase; color: var(--brass-ink); }
+#rcOv .rc-opt { display: flex; flex-direction: column; justify-content: center; gap: 1px; min-height: 48px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); cursor: pointer; overflow-wrap: anywhere; }
+#rcOv .rc-opt[aria-selected="true"] { border-color: var(--brass); background: var(--brass-soft); box-shadow: inset 4px 0 0 var(--brass); }
+#rcOv .rc-opt:hover { border-color: var(--muted); }
+#rcOv .rc-t { font-weight: 700; }
+#rcOv .rc-m { font-size: .95rem; color: var(--muted); }
+#rcOv .rc-more { margin: 2px 4px 0; font-size: .95rem; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { #rcOv * { transition: none !important; animation: none !important; } }
+
+/* bouton d'en-tête joueuse : même gabarit que « Son » ; icône seule sur téléphone */
+#pbar > #pvSrchBtn { flex: none; width: auto; min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-weight: 600; padding: 4px 10px; }
+#pbar > #pvSrchBtn[hidden] { display: none; }
+#pbar > #pvSrchBtn .pvmi { font-size: 1.15rem; line-height: 1; }
+@media (max-width: 560px) { #pbar > #pvSrchBtn .pvml { display: none; } }
