@@ -43,8 +43,11 @@
     function fail(e) { throw (e && e.code ? e : mapErr(e)); }
 
     /* Envoie le blob (déjà réduit et ré-encodé) sous le nom « a ». 409 = déjà là (reprise après coupure) : { exists: true }, pas d'erreur. */
+    // Lot 10B : le MJ LIT les livres, il n'envoie ni ne supprime jamais d'image (la base le refuse aussi) : refus ici, avant toute requête.
+    function roGuard() { if (ctx && ctx.isMj) { throw mkErr('invalid_argument', 'le MJ ne modifie pas les images d\'un livre'); } }
     function upload(a, blob) {
       return guard(function () {
+        roGuard();
         var p = parse(a), path = uid + '/' + p.hex + '.' + p.ext, type = TYPES[p.ext];
         if (!blob || typeof blob.size !== 'number') { throw mkErr('invalid_argument', 'blob attendu'); }
         if (blob.size < 1) { throw mkErr('invalid_argument', 'fichier vide'); }
@@ -70,6 +73,7 @@
     /* Supprime des images de SON dossier ; { deleted: n }. */
     function remove(list) {
       return guard(function () {
+        roGuard();
         var paths = (list || []).map(pathOf);
         if (!paths.length) { return { deleted: 0 }; }
         return bucket().remove(paths).then(function (r) {
@@ -93,5 +97,23 @@
       }).then(null, fail);
     }
     return { upload: upload, download: download, remove: remove, list: list, MAX: MAX };
+  };
+
+  /* Lot 10B : « Salle de lecture » du MJ. LECTURE SEULE : une seule fonction, download(uid, a), qui lit « l:<32 hex>.webp|jpg » dans le dossier <uid>/ du bucket
+     PRIVÉ « livres » (la base ne l'autorise qu'au MJ pour un autre dossier : livres_select). Ni envoi, ni suppression, ni liste : l'objet n'en a pas. */
+  window.__tylLivresLecture = function (client) {
+    var UID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    function download(uid, a) {
+      return Promise.resolve().then(function () {
+        var p = parse(a);
+        if (!UID_RE.test(String(uid || ''))) { throw mkErr('invalid_argument', 'compte invalide'); }
+        return client.storage.from(BUCKET).download(String(uid) + '/' + p.hex + '.' + p.ext).then(function (r) {
+          if (r && r.error) { throw mapErr(r.error); }
+          if (!r || !r.data) { throw mkErr('not_found', 'image introuvable'); }
+          return r.data;
+        });
+      }).then(null, function (e) { throw (e && e.code ? e : mapErr(e)); });
+    }
+    return Object.freeze({ download: download });
   };
 })();

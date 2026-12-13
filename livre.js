@@ -1,6 +1,8 @@
 /* livre.js : « Mon livre » de la joueuse (lot 9) : pages où écrire et dessiner, retrouvées sur tous ses appareils.
    Le livre suit le COMPTE : sommaire = livre/<uid>, page = livre/<uid>_<id> (<uid> = identifiant du compte connecté, jamais le personnage).
-   Le MJ peut LIRE ce livre (jamais l'écrire) : le texte « Le MJ peut lire ton livre. » reste affiché. Pas d'écriture en direct, pas d'abonnement temps réel.
+   Le MJ peut LIRE ce livre (jamais l'écrire) : le texte « Le MJ peut lire ton livre. » reste affiché. Pas d'écriture en direct pour le livre lui-même.
+   Lot 10 : la joueuse LIT (jamais n'écrit) les commentaires PUBLICS du MJ sur la page ouverte (livrecom/<uid>_c<8>) : pastille « N commentaires du MJ », liste en lecture seule,
+   repères x/y ; une note privée n'est jamais affichée (filtre ici EN PLUS de la RLS de la base) ; dernier état connu gardé hors ligne (localStorage « tyl-livre-com-<uid> »).
    Lit un document précis (jamais toute la collection) ; écrit une page par `set`, regroupé par un anti-rebond d'environ 1 s (aucune écriture par pixel :
    un trait = un élément, ajouté à la fin du trait). Si les collections `livre` / `livrecom` n'existent pas encore côté serveur (migration 022 non appliquée),
    l'écran le dit clairement et le bouton disparaît pour la session : aucun autre écran n'est touché.
@@ -18,6 +20,8 @@
     hist: null, dirty: {}, busy: {}, again: {}, tm: {}, first: {}, tries: {}, touched: {}, V: null, theme: null, opener: null, pushed: false, msgT: 0, mq: null, mo: null, gest: null, fingerDraws: true, fingerSet: false, penSeen: false, kb: false, saveState: 'ok', gen: 0, mode: 'page', searchT: 0, searchGen: 0, removed: {}, chg: {}, imgs: {}, pend: {}, bad: {}, seen: {}, imgN: null, rmq: [], rmT: 0,
     srv: {}, tryM: {}, ver: {}, cas: {}, delTry: {}, qApplied: false, noCache: false, purged: false, conf: {}, refused: {}, dels: {}, somSig: '', q: null, st: null, qLoaded: false, qOk: true, qFull: false, persistT: 0, net: 'ok', auth: false };
 
+  /* Commentaires du MJ (lecture seule) : liste publique connue, abonnement, panneau ouvert. Aucun lien avec la file d'enregistrement du livre. */
+  var C = { list: [], uid: '', unsub: null, open: false, gen: 0 };
   function enabled() { return !(root.TYL_CONFIG && root.TYL_CONFIG.livre === false); }
   function lsGet(k) { try { return root.localStorage.getItem(k); } catch (e) { return null; } }
   function lsSet(k, v) { try { root.localStorage.setItem(k, v); } catch (e) { /* ignoré */ } }
@@ -110,7 +114,7 @@
   function onPurge(ev) {
     var keep = !!(ev && ev.detail && ev.detail.keepQueue);
     S.noCache = true; clearTimeout(S.persistT);
-    if (!keep) { S.purged = true; S.off = true; }   /* déconnexion demandée : plus rien n'est écrit sur l'appareil, plus rien n'est envoyé */
+    if (!keep) { S.purged = true; S.off = true; C.list = []; }   /* déconnexion demandée : plus rien n'est écrit sur l'appareil, plus rien n'est envoyé */
   }
   root.addEventListener('tyl-livre-purge', onPurge);
   function openQueue() {
@@ -670,8 +674,12 @@
     t.appendChild(btn('lvPrev', '', '◀', { 'aria-label': 'Page précédente' })); t.appendChild(mk('span', 'lvPno', 'lv-pno', '', { 'aria-live': 'polite' })); t.appendChild(btn('lvNext', '', '▶', { 'aria-label': 'Page suivante' }));
     t.appendChild(mk('input', 'lvPageTitle', 'lv-ptitle', '', { type: 'text', maxlength: '80', placeholder: 'Titre de la page', 'aria-label': 'Titre de la page', autocomplete: 'off', enterkeyhint: 'done' }));
     pv.appendChild(t);
+    t = mk('div', 'lvComBar', 'lv-combar'); t.hidden = true;
+    g = btn('lvComBtn', '', '', { 'aria-expanded': 'false', 'aria-controls': 'lvComPanel' }); t.appendChild(g); pv.appendChild(t);
+    t = mk('div', 'lvComPanel', 'lv-companel', '', { role: 'region', 'aria-label': 'Commentaires du MJ sur cette page (lecture seule)', tabindex: '0' }); t.hidden = true;
+    t.appendChild(mk('ul', 'lvComList', 'lv-comlist')); pv.appendChild(t);
     st = mk('div', 'lvStage', 'lv-stage', '', { tabindex: '0', role: 'application', 'aria-label': 'Page de ton livre' });
-    st.appendChild(mk('canvas', 'lvCv')); st.appendChild(mk('canvas', 'lvLv'));
+    st.appendChild(mk('canvas', 'lvCv')); st.appendChild(mk('canvas', 'lvLv')); st.appendChild(mk('div', 'lvPins', 'lv-pins', '', { 'aria-hidden': 'true' }));
     t = btn('lvFit', 'lv-fit', '⤢', { 'aria-label': 'Ajuster la page à l\'écran', title: 'Ajuster la page à l\'écran (touche 0)' }); t.hidden = true; st.appendChild(t);
     t = mk('textarea', 'lvEd', 'lv-ed', '', { 'aria-label': 'Texte de la zone', maxlength: '4000', spellcheck: 'true', rows: '1' }); t.hidden = true; st.appendChild(t);
     pv.appendChild(st);
@@ -1005,13 +1013,14 @@
     var st = $('lvStage');
     if (S.V) return;
     S.V = VW.create({ stage: st, cv: $('lvCv'), lv: $('lvLv'), ar: M.LIM.ar, pad: 10, paint: paintPage, live: paintLive,
-      tool: { down: toolDown, move: toolMove, up: toolUp, cancel: toolCancel }, touchDraws: function () { return S.fingerDraws; }, onPen: onPenSeen, onView: function () { posEditor(); syncFit(); } });
+      tool: { down: toolDown, move: toolMove, up: toolUp, cancel: toolCancel }, touchDraws: function () { return S.fingerDraws; }, onPen: onPenSeen, onView: function () { posEditor(); syncFit(); comPins(); } });
     readTheme(); S.V.layout(); S.V.fit();
   }
   function showBook() {
     $('lvOff').hidden = true;
     mountView();
     showPageView();
+    comStart();
   }
 
 
@@ -1038,6 +1047,7 @@
     setTool(S.tool); updateAlt(); syncNav(); refreshSave(); showConf();
     if (S.uid && S.cur && !S.noCache) lsSet('tyl-livre-last-' + S.uid, S.cur);
     $('lvOv').setAttribute('data-ready', '1');
+    comRender();
     if (!p) msg('Page introuvable.', true);
   }
   function goPage(id) {
@@ -1195,16 +1205,16 @@
   /* ---------- ouverture, fermeture ---------- */
   function onResize() { if (!S.open) return; syncVV(); if (S.V && !S.V.busy()) { S.V.layout(); if (S.V.view.z === 1) S.V.fit(); else S.V.commit(); posEditor(); ensureEditorVisible(); syncFit(); } }
   function onTheme() { if (!S.open || !S.V) return; readTheme(); S.V.redraw(true); }
-  function onVisible() { persistNow(); flushAll(); }
+  function onVisible() { persistNow(); flushAll(); if (doc.visibilityState !== 'hidden') comRefresh(); }
   function onPageHide() { persistNow(); flushAll(); }
-  function onOnline() { S.net = 'ok'; flushAll(); retryRm(); refreshSave(); }
+  function onOnline() { S.net = 'ok'; flushAll(); retryRm(); refreshSave(); comRefresh(); }
   function onOffline() { refreshSave(); }
   function onSessionBack() { S.noCache = false; S.auth = false; S.net = 'ok'; flushAll(); refreshSave(); }
   function onPop() { if (!S.pushed) return; S.pushed = false; close(false); }
   function onDocKey(ev) {
     var ov = $('lvOv'), f, first, last, i;
     if (!S.open) return;
-    if (ev.key === 'Escape') { if (S.editing) { ev.preventDefault(); endEdit(); return; } ev.preventDefault(); close(true); return; }
+    if (ev.key === 'Escape') { if (S.editing) { ev.preventDefault(); endEdit(); return; } if (C.open) { ev.preventDefault(); comToggle(false); try { $('lvComBtn').focus(); } catch (e0) { /* ignoré */ } return; } ev.preventDefault(); close(true); return; }
     if (ev.key === 'Tab') {
       f = ov.querySelectorAll('button:not([disabled]), input, textarea, [tabindex="0"]'); var vis = [];
       for (i = 0; i < f.length; i++) if (f[i].offsetParent !== null) vis.push(f[i]);
@@ -1265,6 +1275,7 @@
     if (!S.open) return;
     if (S.editing) endEdit();
     if (S.cur && S.som) touchSom(S.cur, true);
+    comStop();
     persistNow(); flushAll(); leavePage(S.cur);
     S.open = false; S.gen++; ov.hidden = true; doc.documentElement.className = doc.documentElement.className.replace(/\s*\blv-lock\b/g, '');
     root.removeEventListener('keydown', onDocKey, true); root.removeEventListener('popstate', onPop); root.removeEventListener('resize', onResize); doc.removeEventListener('paste', onPaste, true);
@@ -1279,6 +1290,111 @@
     if (S.pushed && viaUi) { S.pushed = false; try { if (root.history.state && root.history.state.tylLivre) root.history.back(); } catch (e3) { /* ignoré */ } }
     /* le bouton « Mon livre » est dans le menu ☰ (fermé à l'ouverture, donc non focalisable) : le focus revient au bouton ☰ du menu */
     try { var dt = o && o.closest ? o.closest('details') : null, sm = dt && !dt.open ? dt.querySelector('summary') : null; if (sm) sm.focus(); else if (o && o.focus && !o.hidden) o.focus(); } catch (e4) { /* ignoré */ }
+  }
+
+  /* ---------- commentaires du MJ : LECTURE SEULE (lot 10) ----------
+     La base ne renvoie à la joueuse que ses commentaires publics (RLS de 022) ; on filtre ICI aussi : id <uid>_c<8>, uid du compte, auteur « mj », prive === false.
+     Rien n'est jamais écrit (ni livrecom, ni livre) : aucun lien avec la file d'enregistrement ni avec la protection compare-and-set du livre. */
+  var COM_TXT = 1000, COM_CAP = 600, COM_LS_MAX = 150000;
+  function comKey() { return 'tyl-livre-com-' + S.uid; }
+  function comNorm(id, d) {
+    var o, u = S.uid;
+    if (!u || typeof id !== 'string' || id.length !== u.length + 10 || id.indexOf(u + '_c') !== 0 || !/^[a-z0-9]{8}$/.test(id.slice(u.length + 2))) return null;
+    if (!d || typeof d !== 'object' || d.uid !== u || d.auteur !== 'mj' || d.prive !== false) return null;
+    if (typeof d.page !== 'string' || !/^[a-z0-9]{8}$/.test(d.page) || typeof d.texte !== 'string' || !d.texte) return null;
+    o = { id: id, page: d.page, texte: d.texte.slice(0, COM_TXT), date: typeof d.date === 'number' && isFinite(d.date) ? d.date : 0 };
+    if (typeof d.x === 'number' && typeof d.y === 'number' && d.x >= 0 && d.x <= 1 && d.y >= 0 && d.y <= 1) { o.x = d.x; o.y = d.y; }
+    return o;
+  }
+  function comSort(l) { l.sort(function (a, b) { return a.date - b.date || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0); }); return l.slice(0, COM_CAP); }
+  function comSave() {
+    var l = C.list.map(function (c) { var o = { id: c.id, page: c.page, texte: c.texte, prive: false, date: c.date }; if (c.x != null) { o.x = c.x; o.y = c.y; } return o; }), j;
+    if (S.noCache || S.purged || !S.uid) return;
+    try { j = JSON.stringify({ v: 1, l: l }); } catch (e) { return; }
+    if (j.length <= COM_LS_MAX) lsSet(comKey(), j);
+  }
+  function comCache() {
+    var raw = lsGet(comKey()), j, l = [];
+    if (!raw) return [];
+    try { j = JSON.parse(raw); } catch (e) { return []; }
+    if (!j || !Array.isArray(j.l)) return [];
+    j.l.forEach(function (e) { var c = e && typeof e === 'object' ? comNorm(e.id, { uid: S.uid, auteur: 'mj', prive: e.prive, page: e.page, texte: e.texte, date: e.date, x: e.x, y: e.y }) : null; if (c) l.push(c); });
+    return comSort(l);
+  }
+  function comSnap(sn) {
+    var l = [];
+    ((sn && sn.docs) || []).forEach(function (ds) { var c = null; try { c = comNorm(ds.id, ds.data()); } catch (e) { c = null; } if (c) l.push(c); });
+    C.list = comSort(l); comSave(); comRender();
+  }
+  function comStart() {
+    var db = S.svc && S.svc.db;
+    if (!db || !S.uid) { comRender(); return; }
+    if (C.uid !== S.uid) { C.uid = S.uid; C.list = []; }
+    if (!C.list.length) C.list = comCache();   /* dernier état connu (hors ligne) */
+    if (!C.unsub) {
+      try { C.unsub = db.collection('livrecom').onSnapshot(comSnap, function () { /* hors ligne ou refusé : on garde le dernier état connu, sans message */ }); } catch (e) { C.unsub = null; }
+    }
+    comRender(); comRefresh();
+  }
+  function comRefresh() {
+    var db = S.svc && S.svc.db, g = C.gen;
+    if (!S.open || !db || !C.unsub) return;
+    try { Promise.resolve(db.collection('livrecom').get()).then(function (sn) { if (g === C.gen && S.open) comSnap(sn); }, function () { /* hors ligne : dernier état connu */ }); } catch (e) { /* ignoré */ }
+  }
+  function comStop() {
+    C.gen++;
+    if (C.unsub) { try { C.unsub(); } catch (e) { /* ignoré */ } C.unsub = null; }
+    C.open = false;
+    var pn = $('lvComPanel'), b = $('lvComBtn'); if (pn) pn.hidden = true; if (b) b.setAttribute('aria-expanded', 'false');
+  }
+  function comToggle(open) {
+    var pn = $('lvComPanel'), b = $('lvComBtn');
+    if (!pn || !b) return;
+    C.open = !!open && !$('lvComBar').hidden; pn.hidden = !C.open; b.setAttribute('aria-expanded', C.open ? 'true' : 'false');
+    if (S.V) setTimeout(function () { if (S.open && S.V) onResize(); }, 0);   /* la zone de dessin change de hauteur */
+  }
+  function comDate(ms) {
+    var d, t;
+    if (!ms) return { txt: '', iso: '' };
+    try {
+      d = new Date(ms);
+      t = d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) + ' à ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+      return { txt: t, iso: d.toISOString() };
+    } catch (e) { return { txt: '', iso: '' }; }
+  }
+  function comRender() {
+    var bar = $('lvComBar'), b = $('lvComBtn'), ul = $('lvComList'), pins = $('lvPins'), l, n, no = 0;
+    if (!bar || !b || !ul) return;
+    l = S.cur ? C.list.filter(function (c) { return c.page === S.cur; }) : [];
+    n = l.length;
+    while (ul.firstChild) ul.removeChild(ul.firstChild);
+    while (pins.firstChild) pins.removeChild(pins.firstChild);
+    bar.hidden = n === 0;
+    if (!n) {
+      if (C.open || !$('lvComPanel').hidden) { if ($('lvComPanel').contains(doc.activeElement) || bar.contains(doc.activeElement)) { try { $('lvStage').focus({ preventScroll: true }); } catch (e) { /* ignoré */ } } comToggle(false); }
+      return;
+    }
+    b.textContent = n + (n > 1 ? ' commentaires du MJ' : ' commentaire du MJ');
+    l.forEach(function (c) {
+      var li = mk('li', '', 'lv-cm'), h = mk('div', '', 'lv-cm-h'), dt = comDate(c.date), p, tm;
+      if (c.x != null) {
+        no++;
+        p = mk('span', '', 'lv-pinno'); p.appendChild(mk('span', '', 'lv-sr', 'repère ')); p.appendChild(doc.createTextNode(String(no))); h.appendChild(p);
+        p = mk('span', '', 'lv-pin', String(no), { 'data-x': String(c.x), 'data-y': String(c.y) }); pins.appendChild(p);
+      }
+      if (dt.txt) { tm = mk('time', '', 'lv-cm-d', dt.txt, { datetime: dt.iso }); h.appendChild(tm); }
+      li.appendChild(h); li.appendChild(mk('p', '', 'lv-cm-t', c.texte)); ul.appendChild(li);
+    });
+    comPins();
+  }
+  function comPins() {
+    var box = $('lvPins'), V = S.V, r, ch, i, q;
+    if (!box || !V || !box.firstChild) return;
+    r = $('lvStage').getBoundingClientRect(); ch = box.childNodes;
+    for (i = 0; i < ch.length; i++) {
+      q = V.toScreen(+ch[i].getAttribute('data-x'), +ch[i].getAttribute('data-y'));
+      ch[i].style.left = Math.round(q.x - r.left) + 'px'; ch[i].style.top = Math.round(q.y - r.top) + 'px';
+    }
   }
 
   /* ---------- branchements ---------- */
@@ -1300,6 +1416,7 @@
     $('lvFinger').addEventListener('click', toggleFinger);
     $('lvFit').addEventListener('click', function () { zoomKey(0); try { $('lvStage').focus({ preventScroll: true }); } catch (e) { /* ignoré */ } });
     forEach(['pointerdown', 'pointermove', 'pointerup', 'pointercancel'], function (n) { $('lvFit').addEventListener(n, function (ev) { ev.stopPropagation(); }); });
+    $('lvComBtn').addEventListener('click', function () { comToggle(!C.open); });
     $('lvConfKeep').addEventListener('click', confKeep); $('lvConfTake').addEventListener('click', confTake);
     $('lvImgBtn').addEventListener('click', function () { $('lvImgIn').click(); });
     $('lvImgIn').addEventListener('change', function () { var f = this.files && this.files[0]; this.value = ''; onImgFile(f); });
