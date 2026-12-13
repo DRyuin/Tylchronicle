@@ -19,6 +19,8 @@
 <link rel="stylesheet" href="pv-fiche.css">
 <link rel="stylesheet" href="livre.css">
 <link rel="stylesheet" href="salle-lecture.css">
+<link rel="stylesheet" href="aujourdhui.css">
+<link rel="stylesheet" href="recherche.css">
 <link rel="stylesheet" href="combat-jetons.css">
 <link rel="stylesheet" href="decks.css">
 <link rel="stylesheet" href="mobile-mj.css">
@@ -46,7 +48,8 @@
   <button class="btn" id="boardBtn" type="button" hidden aria-haspopup="dialog" title="Tableau partagé : montrer une image ou dessiner pour les joueuses">🖼 Tableau</button>
   <button class="btn" id="salleBtn" type="button" hidden aria-haspopup="dialog" title="Salle de lecture : lire le livre de chaque joueuse (sans pouvoir le modifier) et le commenter">📖 Salle de lecture</button>
   </div>
-  <div class="bz bz-v" role="group" aria-label="Vues"><span class="bzl" aria-hidden="true">Vues</span>
+  <div class="bz bz-v" role="group" aria-label="Vues et recherche"><span class="bzl" aria-hidden="true">Vues</span>
+  <button class="btn" id="srchBtn" type="button" hidden aria-haspopup="dialog" title="Chercher un sort, un objet, une règle ou un monstre">🔍 Chercher</button>
   <button class="btn" id="toPlayer" type="button" title="Voir la page comme une joueuse">👁 Vue joueuse</button>
   </div>
   <div class="turnctl" role="group" aria-label="Combat"><span class="bzl" aria-hidden="true">Combat</span>
@@ -65,6 +68,8 @@
 
 <header class="bar" id="pbar" hidden>
   <div class="brand"><svg class="mark" viewBox="11.5 9.3 42.6 42.6" aria-hidden="true"><circle cx="32.8" cy="30.6" r="20.4" fill="none" stroke="currentColor" stroke-width="0.9" opacity=".55"/><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M32.8 14.4V46.8" stroke-width="2.9"/><path d="M23.4 15.8C24.6 21.2 28.2 24.6 32.8 24.8C37.4 24.6 41 21.2 42.2 15.8"/><path d="M22.6 25.6C25 30.4 28.6 32.8 32.8 33C37 32.8 40.6 30.4 43 25.6"/><path d="M24 46.4C26.2 41.4 29 38.2 32.8 37.2C36.6 38.2 39.4 41.4 41.6 46.4"/></g></svg><div><h1>Tylchronicle</h1><span class="sub"><span class="pvsubl">Vue joueuse · </span><span id="psync" aria-live="polite">Chargement…</span><span class="pvsubl"> · </span><span id="pmj" class="mjdot"></span></span></div></div>
+  <button class="btn" id="pvAujBtn" type="button" hidden aria-haspopup="dialog" aria-label="Aujourd'hui : mes PV, emplacements, états et deck sur un seul écran" title="Aujourd'hui : tout ce qui compte maintenant, sur un seul écran"><span class="pvmi" aria-hidden="true">☀</span><span class="pvml">Aujourd'hui</span></button>
+  <button class="btn" id="pvSrchBtn" type="button" hidden aria-haspopup="dialog" aria-label="Chercher un sort, une règle ou un objet" title="Chercher un sort, une règle ou un objet"><span class="pvmi" aria-hidden="true">🔍</span><span class="pvml">Chercher</span></button>
   <button class="btn" id="toMJ" type="button" hidden>Retour MJ</button>
   <button class="btn" id="pvSndTop" type="button" aria-expanded="false" aria-controls="pvSndPop" aria-label="Son : musique et effets du MJ" title="Son : musique et effets du MJ"><span class="pvmi" aria-hidden="true">🔊</span><span class="pvml">Son</span></button>
   <details class="pvmenu" id="pvMenu"><summary class="btn" title="Aménager, règles, progression, musique" aria-label="Menu : aménager, règles, progression, musique"><span class="pvmi" aria-hidden="true">☰</span><span class="pvml">Menu</span></summary><div class="pvmenu-b" role="group" aria-label="Menu">
@@ -484,6 +489,8 @@
 <script src="combat-jetons.js"></script>
 <script src="pv-modele.js"></script>
 <script src="pv-fiche.js"></script>
+<script src="aujourdhui.js"></script>
+<script src="recherche.js"></script>
 <script src="decks-modele.js"></script>
 <script src="decks.js"></script>
 <script src="decks-mj.js"></script>

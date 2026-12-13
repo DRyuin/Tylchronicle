@@ -2494,6 +2494,7 @@ if (!flowAuto(box.dataset.fkey)) refreshFlow(box.dataset.fkey);
 });
 
 var SP = window.TD.SP;
+var rcRev = { sp: 0, rl: 0 };   /* lot 11B : compteurs de révision (sorts perso, règles) pour la signature d'index de la recherche */
 var SCHOOLS = ['abjuration', 'divination', 'enchantement', 'évocation', 'illusion', 'invocation', 'nécromancie', 'transmutation'];
 var SF_LS = 'tylchronicle-sf-v1', CAST_LS = 'tylchronicle-cast-v1';
 var sf = { q: '', lv: [], sc: [], cl: [], ct: '', rg: '', du: '', dt: '', sv: '', cm: '', atk: false, src: '', conc: false, rit: false, dmg: false, sort: 'n', dir: 1 };
@@ -2703,6 +2704,7 @@ var cl = String(x.cl || '').split('').filter(function (k) { return CLS[k]; }).jo
 return { id: String(id), n: String(x.n || 'Sort sans nom').slice(0, 60), l: Math.max(0, Math.min(9, int(x.l, 0))), s: SCHOOLS.indexOf(x.s) >= 0 ? x.s : 'évocation', t: String(x.t || '1 action').slice(0, 30), r: String(x.r || 'perso').slice(0, 40), c: String(x.c || 'V,S').slice(0, 20), m: String(x.m || '').slice(0, 200), d: String(x.d || 'instantanée').slice(0, 40), k: x.k ? 1 : 0, q: x.q ? 1 : 0, x: String(x.x || '').slice(0, 4000), h: String(x.h || '').slice(0, 1500), dm: spcDice(x.dm), dt: SPC_DT.indexOf(x.dt) >= 0 ? x.dt : '', sv: SPC_AB.indexOf(x.sv) >= 0 ? x.sv : '', hf: x.hf ? 1 : 0, at: x.at === 'M' || x.at === 'R' ? x.at : '', hd: spcDice(x.hd), up: spcDice(x.up), sm: x.sm ? 1 : 0, cl: cl };
 }
 function spcApply(list) {
+rcRev.sp++;
 var i, openCu = {}, flipCu = {}, pcf = typeof PCF === 'object' && PCF ? PCF : null, oldCu = {}, newIx = {};
 for (i = SP.length - 1; i >= 0; i--) if (SP[i].cu) {
 oldCu[SP[i].ix] = SP[i].cu;
@@ -11621,22 +11623,22 @@ rlCol = db.collection('rules');
 rlCol.onSnapshot(function (snap) {
 var d = {}, hr = {};
 snap.docs.forEach(function (ds) { var v = ds.data() || {}; if (ds.id === '_hr') hr = v; else d[ds.id] = rlNorm(v); });
-rlDocs = d; rlHR = hr; rlRefresh();
-}, function () { rlCol = null; rlLocalLoad(); rlRefresh(); });
+rlDocs = d; rlHR = hr; rcRev.rl++; rlRefresh();
+}, function () { rlCol = null; rlLocalLoad(); rcRev.rl++; rlRefresh(); });
 } catch (e) { rlCol = null; rlLocalLoad(); }
 }
 function rlSet(id, doc) {
-rlDocs[id] = doc;
+rlDocs[id] = doc; rcRev.rl++;
 if (rlCol) { try { var p = rlCol.doc(id).set(doc); if (p && p.catch) p.catch(function () { rlMsg = 'Enregistrement impossible, réessaie.'; rlRefresh(); }); } catch (e) { rlMsg = 'Enregistrement impossible.'; } } else rlLocalSave();
 rlRefresh();
 }
 function rlRemove(id) {
-delete rlDocs[id];
+delete rlDocs[id]; rcRev.rl++;
 if (rlCol) { try { var p = rlCol.doc(id).delete(); if (p && p.catch) p.catch(function () { /* ignoré */ }); } catch (e) { /* ignoré */ } } else rlLocalSave();
 rlRefresh();
 }
 function rlSetHR(k, on) {
-rlHR[k] = on ? 1 : 0;
+rlHR[k] = on ? 1 : 0; rcRev.rl++;
 if (rlCol) { try { var p = rlCol.doc('_hr').set(JSON.parse(JSON.stringify(rlHR))); if (p && p.catch) p.catch(function () { /* ignoré */ }); } catch (e) { /* ignoré */ } } else rlLocalSave();
 rlRefresh();
 }
@@ -13941,6 +13943,83 @@ cap: function (n, lv) { var c = classByName(/^Druide/.test(n) ? 'Druide' : n); r
 ed: { levels: classesFromX, ents: spedEnts, ok: spedOk, onList: spedOnList, model: spedModel, lock: spedLock, entOf: spedEnt, norm: spedNorm, over: spedOver, draft: spedD, setDraft: function (id, d) { SPED[id] = d; }, put: spedPut, save: spedSave, ui: spedU, refresh: spedRefresh, rest: function (e) { return tkUse(e).lr; }, mine: function (e, r) { return spHas(e, r); } }
 });
 } catch (e) { /* ignoré */ }
+/* lot 11A « Aujourd'hui » (aujourdhui.js) et lot 11B recherche globale (recherche.js) : seulement des lectures de l'état existant et des ouvertures d'écrans déjà là. */
+function ajInfo() {
+var e = myEntry();
+if (!e || role !== 'joueur') return null;
+var c = myC(), act = byId(S.activeId), fight = !!act && !S.won, kid = !!(c && act && act.owner === c.id), my = fight && !!(c && act && (act.id === c.id || kid));
+var o = { name: e.name, line: '', fight: fight, round: S.round, myTurn: my, who: act ? act.name : '', kid: fight && kid, eco: null, slots: null, conds: [] }, seen = {}, u = null;
+if (fight && c) { var eo = ecoOf(c); o.eco = { a: eo.a, b: eo.b, r: eo.r }; }
+if (tkOK(e)) {
+var sl = tkSlots(e), lv = [];
+u = tkUse(e);
+sl.slots.forEach(function (mx, i) { if (mx > 0) lv.push({ l: i + 1, max: mx, used: Math.min(mx, int(u.sl[String(i + 1)], 0)) }); });
+o.slots = { lv: lv, pact: sl.pact ? { n: sl.pact.n, lvl: sl.pact.lvl, used: Math.min(sl.pact.n, u.pa) } : null };
+o.line = classLine(classesFromX(e.x));
+}
+if (c) {
+(c.conds || []).forEach(function (k) { var d = durOf(c, k); seen[k] = 1; o.conds.push({ k: k === 'Concentration' && u && u.conc ? 'Concentration : ' + u.conc : k, n: d ? d.n : null }); });
+(c.dur || []).forEach(function (d) { if (!seen[d.k]) o.conds.push({ k: d.k, n: d.n }); });
+}
+if (u && u.conc && !seen['Concentration']) o.conds.push({ k: 'Concentration : ' + u.conc, n: null });
+return o;
+}
+function rcAud() { return role === 'mj' && isOwner !== false ? 'mj' : 'joueur'; }
+function rcOpenPanel(id) {
+var i = $(id), d = i && i.closest ? i.closest('details') : null;
+if (d) d.open = true;
+try { if (i) i.scrollIntoView({ block: 'center' }); } catch (e) { /* ignoré */ }
+}
+function rcGo(kind, id) {
+var mj = rcAud() === 'mj', i = int(id, -1), r, o;
+try { if (window.tylAuj && window.tylAuj.isOpen()) window.tylAuj.close(); } catch (e) { /* ignoré */ }
+if (kind === 'sort') {
+r = spByEn(id);
+if (!r) return;
+if (mj) { setView('combat'); $('sreset').click(); sf.q = r.n; $('ss').value = r.n; sChanged(); rcOpenPanel('ss'); }
+else {
+pvtGo('sorts', true); pv.slv = []; pv.scl = '';
+Array.prototype.forEach.call($('pvslv').children, function (ch) { ch.classList.remove('on'); ch.setAttribute('aria-pressed', 'false'); });
+$('pvscl').value = ''; $('pvsq').value = r.n; $('pvsmine').value = 'all'; $('pvSpellBox').open = true;
+renderPvSpells(); rcOpenPanel('pvsq');
+}
+} else if (kind === 'regle') {
+r = rlEntryById(id);
+if (!r) return;
+rlOpen[id] = 1;
+if (mj) { rlSt.m.q = r.t; rlSt.m.cat = ''; setView('rules'); }
+else { rlSt.p.q = r.t; rlSt.p.cat = ''; rlAction('ov', '', null); }
+} else if (kind === 'objet') {
+if (mj) { o = MI[i]; if (!o) return; setView('combat'); $('mirst').click(); mif.q = fold(o.n); $('miq').value = o.n; miChanged(); rcOpenPanel('miq'); }
+else if (migGet(id)) { pvtGo('sorts', true); pmi.open[id] = true; $('pvMiBox').open = true; renderPvMi(true); rcOpenPanel('pvMiBox'); }
+} else if (kind === 'monstre' && mj) {
+o = BEST[i];
+if (!o) return;
+setView('combat'); $('breset').click(); bf.q = o.n; $('bs').value = o.n; bChanged(); rcOpenPanel('bs');
+}
+}
+try {
+if (window.tylAuj && window.tylAuj.bind) window.tylAuj.bind({ role: function () { return role; }, entry: myEntry, info: ajInfo, goPlay: function () { pvtGo('jouer'); } });
+} catch (e) { /* ignoré */ }
+try {
+if (window.tylRech && window.tylRech.bind) window.tylRech.bind({
+audience: rcAud,
+spells: function () { return SP.map(function (r) { return { id: r.e, t: r.n, a: r.e, m: (r.l ? 'Niveau ' + r.l : 'Tour de magie') + (r.s ? ' · ' + r.s : '') }; }); },
+/* règles : le filtre « réservé au MJ » et « masquée » est fait ICI, à la source (même règle que l'écran Règles) */
+rules: function (mj) { var m = !!mj && rcAud() === 'mj'; return rlAll().filter(function (e) { return !e.hide && (m || !e.mj); }).map(function (e) { return { id: e.id, t: e.t, m: e.c, x: e.x }; }); },
+/* objets : le MJ a le catalogue (titre, type, rareté : JAMAIS la description MI[].x, protégée) ; la joueuse seulement ses objets, sous le nom que le MJ lui montre */
+items: function (mj) { if (mj && rcAud() === 'mj') return MI.map(function (o, i) { return { id: String(i), t: o.n, m: o.ty + ' · ' + o.r }; }); return pmiMine().map(function (g) { return { id: g.id, t: migNm(g), m: 'Mes objets magiques' }; }); },
+monsters: function () { if (rcAud() !== 'mj') return []; return BEST.map(function (o, i) { return { id: String(i), t: o.n, a: o.e, m: o.t + (o.f ? ' · FP ' + o.f : '') }; }); },
+sig: function (kind, mj) {
+if (kind === 'sort') return rcRev.sp + ':' + SP.length + ':' + (SP.length ? SP[SP.length - 1].e : '');
+if (kind === 'monstre') return BEST.length + ':' + (BEST.length ? BEST[BEST.length - 1].n : '');
+if (kind === 'regle') return rcRev.rl + '#' + Object.keys(rlDocs).map(function (k) { var d = rlDocs[k]; return k + (d.hide ? 'h' : '') + (d.mj > 0 ? 'm' : '') + String(d.t || '').length + '.' + String(d.x || '').length; }).join(',');
+return mj ? String(MI.length) : pv.pid + ':' + pmiMine().map(function (g) { return g.id + ':' + migNm(g); }).join(',');
+},
+go: rcGo
+});
+} catch (e) { /* ignoré */ }
+(function () { var rp2 = renderPlayer; renderPlayer = function () { rp2(); try { if (window.tylAuj) window.tylAuj.sync(); } catch (e) { /* ignoré */ } try { if (window.tylAuj) window.tylAuj.paint(); } catch (e2) { /* ignoré */ } }; })();
 try {
 if (window.tylPV && window.tylPV.bind) window.tylPV.bind({
 role: function () { return role; }, esc: esc, entry: myEntry, lib: function () { return lib; }, S: function () { return S; },

@@ -1141,6 +1141,8 @@
   api.bind = function (h) { H = h; };
   api.attach = function (db) { DB = db; startCfg(); if (!started) { started = true; } sync(); };
   api.onEntry = function () { try { sync(); paintBar(); } catch (e) { /* ignoré */ } };
+  /* lot 11A (écran « Aujourd'hui ») : deck actif en lecture seule, ou null */
+  api.actif = function () { try { var d = activeDeck(); return d && available() ? { nom: String(d.nom || ''), n: (d.sorts || []).length, todo: !!todo(d) } : null; } catch (e) { return null; } };
   api.btnHTML = btnHTML; api.only = only; api.deckView = deckView; api.setFilter = setFilter; api.rank = rank;
   api.onCfg = [];
   api.open = function () { openUI(null); };

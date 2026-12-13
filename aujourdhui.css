@@ -1,0 +1,52 @@
+/* aujourdhui.css : écran joueuse « Aujourd'hui » (lot 11A). Charte inchangée (variables de style.css). Tout est préfixé #ajOv / .aj- : aucun style existant n'est modifié.
+   Mobile d'abord : cibles >= 44 px, texte >= 14 px, aucun défilement horizontal, 100dvh, zones sûres, thèmes clair et sombre par les variables. */
+html.aj-lock, html.aj-lock body { overflow: hidden; overscroll-behavior: none; }
+#ajOv { position: fixed; inset: 0; z-index: 1000; box-sizing: border-box; max-width: 100vw; height: 100vh; height: 100dvh; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain;
+  background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 16px; line-height: 1.45;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+#ajOv[hidden] { display: none; }
+#ajOv *, #ajOv *::before, #ajOv *::after { box-sizing: border-box; }
+#ajOv h2, #ajOv h3, #ajOv p, #ajOv ul { margin: 0; padding: 0; }
+#ajOv :focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+
+#ajOv .aj-top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 8px; padding: 8px 16px; background: var(--surface); border-bottom: 2px solid var(--brass); }
+#ajOv .aj-tt { flex: 1 1 auto; min-width: 0; }
+#ajOv .aj-title { font-family: var(--font-display); font-size: 1.2rem; letter-spacing: .02em; line-height: 1.15; }
+#ajOv .aj-who { font-size: .95rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#ajOv .aj-b { flex: none; min-width: 44px; min-height: 44px; padding: 0 12px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; font-size: 1rem; }
+#ajOv .aj-b[hidden] { display: none; }
+#ajOv .aj-b2 { min-height: 44px; padding: 0 16px; font-size: 1rem; }
+@media (max-width: 420px) { #ajOv .aj-closel { display: none; } }
+
+#ajOv .aj-main { max-width: 640px; margin: 0 auto; padding: 14px 16px 40px; display: flex; flex-direction: column; gap: 12px; }
+#ajOv .aj-box { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+#ajOv .aj-box[hidden] { display: none; }
+#ajOv .aj-box > h3 { font-family: var(--font-display); font-size: 1rem; letter-spacing: .06em; text-transform: uppercase; color: var(--brass-ink); }
+#ajOv .aj-nextbox { border: 2px solid var(--brass); background: var(--brass-soft); }
+#ajOv .aj-nextl { font-size: 1.15rem; font-weight: 700; }
+#ajOv .aj-nextl.me { color: var(--brass-ink); }
+#ajOv .aj-note { font-size: .95rem; color: var(--muted); }
+#ajOv .aj-lvls, #ajOv .aj-conds { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; }
+#ajOv .aj-lvls { flex-direction: column; flex-wrap: nowrap; gap: 6px; }
+#ajOv .aj-lvl { display: grid; grid-template-columns: minmax(5.5em, auto) 1fr auto; align-items: center; gap: 4px 12px; min-height: 44px; }
+#ajOv .aj-lbl { font-weight: 700; }
+#ajOv .aj-pips { letter-spacing: .2em; color: var(--primary); font-size: 1.15rem; overflow-wrap: anywhere; }
+#ajOv .aj-n { font-variant-numeric: tabular-nums; white-space: nowrap; }
+#ajOv .aj-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+#ajOv .aj-chip, #ajOv .aj-cond { display: inline-flex; align-items: center; min-height: 36px; padding: 4px 12px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); font-size: .95rem; overflow-wrap: anywhere; }
+#ajOv .aj-cond { border-color: var(--brass); background: var(--brass-soft); }
+#ajOv .aj-none { color: var(--muted); font-size: .95rem; }
+#ajOv .aj-deck { font-weight: 700; overflow-wrap: anywhere; }
+#ajOv .aj-foot { display: flex; flex-direction: column; gap: 10px; padding-top: 4px; }
+#ajOv .aj-pref { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: .95rem; cursor: pointer; }
+#ajOv .aj-pref input { width: 22px; height: 22px; flex: none; accent-color: var(--primary); }
+#ajOv .tylpv .btn { min-height: 44px; }
+@media (prefers-reduced-motion: reduce) { #ajOv * { transition: none !important; animation: none !important; } }
+
+/* bouton d'en-tête joueuse (premier de l'en-tête) : même gabarit que « Son » ; le libellé disparaît sur téléphone (icône seule, 44 px) */
+#pbar > #pvAujBtn { flex: none; width: auto; min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-weight: 600; padding: 4px 10px; }
+#pbar > #pvAujBtn[hidden] { display: none; }
+#pbar > #pvAujBtn .pvmi { font-size: 1.2rem; line-height: 1; }
+@media (max-width: 560px) { #pbar > #pvAujBtn .pvml { display: none; } }
+/* téléphone : avec deux boutons de plus dans l'en-tête joueuse, le mot « TYLCHRONICLE » n'a plus la place (il passait sous les boutons) : on garde le logo et l'état de connexion */
+@media (max-width: 480px) { #pbar:has(#pvAujBtn:not([hidden])) .brand h1, #pbar:has(#pvSrchBtn:not([hidden])) .brand h1 { display: none; } }

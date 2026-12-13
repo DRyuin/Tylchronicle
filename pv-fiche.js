@@ -14,7 +14,7 @@
   var DELTAS = [-10, -5, -1, 1, 5, 10], TDELTAS = [-5, -1, 1, 5];
 
   var st = { done: false, loc: null, timer: 0, busy: false, retry: 0, tries: 0, grace: 0, graceT: 0, msg: '', err: false, confirm: false, confT: 0, id: '' };
-  var boxes = { A: null, B: null }, modes = { A: '', B: '' };
+  var boxes = { A: null, B: null, C: null }, modes = { A: '', B: '', C: '' };   /* C = écran « Aujourd'hui » (lot 11A) : même bloc, monté par aujourdhui.js via attach() */
   var mem = {}, pend = {}, mjT = {}, mjBusy = {}, inflight = {};
 
   function esc(s) { return H && H.esc ? H.esc(s) : String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -124,7 +124,8 @@
   function paint() {
     var e = entry();
     if (!mount()) return;
-    if (!e) { boxes.A.hidden = true; boxes.B.hidden = true; return; }
+    if (boxes.C && !boxes.C.isConnected) { boxes.C = null; modes.C = ''; }
+    if (!e) { boxes.A.hidden = true; boxes.B.hidden = true; if (boxes.C) boxes.C.hidden = true; return; }
     if (st.loc && st.id === e.id && !st.timer && !st.busy && !st.retry && (M.same(M.of(e), st.loc) || (st.grace && now() > st.grace))) { st.loc = null; st.grace = 0; }
     if (inCombat(e) && st.done && st.loc && !st.timer && !st.busy && !st.retry) { st.loc = null; st.grace = 0; st.done = false; }   /* déjà enregistré pendant le délai : rien à signaler */
     if (inCombat(e) && !st.busy && (st.loc || st.timer || st.retry)) { abandon('Combat commencé : modification non enregistrée'); return; }
@@ -133,7 +134,7 @@
     if (combat && st.confirm) st.confirm = false;
     if (!combat && st.wasC && !st.loc) { st.msg = ''; st.err = false; }
     st.wasC = combat;
-    paintOne('A', e, v, combat); paintOne('B', e, v, combat);
+    paintOne('A', e, v, combat); paintOne('B', e, v, combat); if (boxes.C) paintOne('C', e, v, combat);
   }
   function focusIn(box, sel) { var b = box && q(box, sel); try { if (b && !b.hidden) b.focus(); } catch (e) { /* ignoré */ } }
   function mine() { var e = entry(); return e && !inCombat(e) ? e : null; }
@@ -259,6 +260,14 @@
   api.hpOf = function (e) { return M.of(e).hp; };
   api.line = function (e) { return M.line(e); };
   api.paint = paint;
+  /* lot 11A : monte le MÊME bloc dans l'écran « Aujourd'hui » (el = <section class="tylpv">) ; aucun code de PV dupliqué */
+  api.attach = function (el) {
+    if (!el) return;
+    boxes.C = el; modes.C = '';
+    if (!el.getAttribute('data-pva')) { el.setAttribute('data-pva', '1'); el.addEventListener('click', onClick); el.addEventListener('keydown', onKey); }
+    paint();
+  };
+  api.detach = function () { boxes.C = null; modes.C = ''; };
   api.bind = function (h) { H = h; };
   api._state = function () { return st; };
 
