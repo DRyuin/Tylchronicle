@@ -23,12 +23,13 @@
 
   /* Dernière version locale d'un document (clé : « som », « p:<id> », « del:<id> »). srv = date `maj` du document sur le serveur que cette version prolonge
      (-1 : document créé ici, pas encore sur le serveur). { ok } ou { ok:false, msg } sans rien changer. */
-  function putDoc(f, key, data, srv, t) {
+  function putDoc(f, key, data, srv, t, tm) {
     var old, e, had;
     if (typeof key !== 'string' || !KEY_RE.test(key) || !isObj(data)) return { ok: false, msg: 'Entrée refusée.' };
     had = hasOwn.call(f.docs, key); old = had ? f.docs[key] : null;
     if (!had && count(f.docs) >= LIM.docs) return { ok: false, msg: FULL };
     e = { data: data, srv: typeof srv === 'number' && isFinite(srv) ? srv : -1, t: t || 0 };
+    if (typeof tm === 'number' && isFinite(tm)) e.tm = tm;   /* date d'un envoi parti dont la réponse n'est pas revenue */
     f.docs[key] = e;
     if (bytes(f) > LIM.bytes) { if (had) f.docs[key] = old; else delete f.docs[key]; return { ok: false, msg: FULL }; }
     return { ok: true };
@@ -59,7 +60,7 @@
     if (typeof str !== 'string' || !str) return null;
     try { raw = JSON.parse(str); } catch (x) { return null; }
     if (!isObj(raw) || raw.v !== 1 || raw.uid !== String(uid)) return null;
-    if (isObj(raw.docs)) for (k in raw.docs) if (hasOwn.call(raw.docs, k) && KEY_RE.test(k)) { e = raw.docs[k]; if (isObj(e) && isObj(e.data)) f.docs[k] = { data: e.data, srv: typeof e.srv === 'number' && isFinite(e.srv) ? e.srv : -1, t: typeof e.t === 'number' ? e.t : 0 }; }
+    if (isObj(raw.docs)) for (k in raw.docs) if (hasOwn.call(raw.docs, k) && KEY_RE.test(k)) { e = raw.docs[k]; if (isObj(e) && isObj(e.data)) f.docs[k] = { data: e.data, srv: typeof e.srv === 'number' && isFinite(e.srv) ? e.srv : -1, t: typeof e.t === 'number' ? e.t : 0 }; if (typeof e.tm === 'number' && isFinite(e.tm)) f.docs[k].tm = e.tm; }
     if (isObj(raw.imgs)) for (k in raw.imgs) if (hasOwn.call(raw.imgs, k) && IMG_RE.test(k) && isObj(raw.imgs[k])) putImg(f, k, raw.imgs[k]);
     if (Array.isArray(raw.rm)) for (i = 0; i < raw.rm.length; i++) if (typeof raw.rm[i] === 'string') addRm(f, [raw.rm[i]]);
     return f;
@@ -110,7 +111,7 @@
             k = keys[i]; part = k.slice(sep.length); raw = s.getItem(k); it = null;
             try { it = JSON.parse(raw); } catch (e1) { it = null; }
             if (!isObj(it) || it.v !== 1 || it.uid !== String(uid)) continue;
-            if (KEY_RE.test(part)) { e = it.e; if (isObj(e) && isObj(e.data)) { f.docs[part] = { data: e.data, srv: typeof e.srv === 'number' && isFinite(e.srv) ? e.srv : -1, t: typeof e.t === 'number' ? e.t : 0 }; known[k] = raw; } }
+            if (KEY_RE.test(part)) { e = it.e; if (isObj(e) && isObj(e.data)) { f.docs[part] = { data: e.data, srv: typeof e.srv === 'number' && isFinite(e.srv) ? e.srv : -1, t: typeof e.t === 'number' ? e.t : 0 }; if (typeof e.tm === 'number' && isFinite(e.tm)) f.docs[part].tm = e.tm; known[k] = raw; } }
             else if (part.indexOf('i:') === 0) { if (IMG_RE.test(part.slice(2)) && isObj(it.i)) { putImg(f, part.slice(2), it.i); known[k] = raw; } }
             else if (part.indexOf('r:') === 0) { if (IMG_RE.test(part.slice(2))) { addRm(f, [part.slice(2)]); known[k] = raw; } }
           }

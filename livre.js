@@ -113,7 +113,7 @@
   function cacheSom(som) { if (S.st && !S.noCache) S.st.saveSom(som); }
   function onPurge(ev) {
     var keep = !!(ev && ev.detail && ev.detail.keepQueue);
-    S.noCache = true; clearTimeout(S.persistT);
+    S.noCache = true; clearTimeout(S.persistT); S.persistT = 0;
     if (!keep) { S.purged = true; S.off = true; C.list = []; }   /* déconnexion demandée : plus rien n'est écrit sur l'appareil, plus rien n'est envoyé */
   }
   root.addEventListener('tyl-livre-purge', onPurge);
@@ -127,19 +127,20 @@
     var p = S.pages[key.slice(2)];
     return p ? M.pageOut(p, p.maj || 0) : null;
   }
-  function persistSoon() { clearTimeout(S.persistT); S.persistT = setTimeout(persistNow, 300); }
+  /* Au plus 300 ms après la PREMIÈRE modification : une frappe ou des traits continus ne repoussent jamais l'écriture sur l'appareil. */
+  function persistSoon() { if (!S.persistT) S.persistT = setTimeout(persistNow, 300); }
   function persistNow() {
     var f, k, d, r, ok = true, a, id;
-    clearTimeout(S.persistT);
+    clearTimeout(S.persistT); S.persistT = 0;
     if (!S.st || !FL || S.purged) return;
     /* TANT QUE la file locale n'a pas été rejouée dans l'état (applyQueue), on ne la réécrit JAMAIS : le livre n'est pas encore chargé, l'état est vide, l'écrire effacerait les modifications en attente */
     if (!S.qApplied) return;
     f = FL.empty(S.uid);
-    for (k in S.dirty) if (Object.prototype.hasOwnProperty.call(S.dirty, k) && S.dirty[k]) { d = dataFor(k); if (d) { r = FL.putDoc(f, k, d, S.srv[k] == null ? -1 : S.srv[k], now()); if (!r.ok) ok = false; } }
-    for (k in S.busy) if (Object.prototype.hasOwnProperty.call(S.busy, k) && S.busy[k] && !f.docs[k]) { d = dataFor(k); if (d) { r = FL.putDoc(f, k, d, S.srv[k] == null ? -1 : S.srv[k], now()); if (!r.ok) ok = false; } }
-    for (k in S.conf) if (Object.prototype.hasOwnProperty.call(S.conf, k) && !f.docs[k]) { d = dataFor(k); if (d) { r = FL.putDoc(f, k, d, S.srv[k] == null ? -1 : S.srv[k], now()); if (!r.ok) ok = false; } }
+    for (k in S.dirty) if (Object.prototype.hasOwnProperty.call(S.dirty, k) && S.dirty[k]) { d = dataFor(k); if (d) { r = FL.putDoc(f, k, d, S.srv[k] == null ? -1 : S.srv[k], now(), S.tryM[k]); if (!r.ok) ok = false; } }
+    for (k in S.busy) if (Object.prototype.hasOwnProperty.call(S.busy, k) && S.busy[k] && !f.docs[k]) { d = dataFor(k); if (d) { r = FL.putDoc(f, k, d, S.srv[k] == null ? -1 : S.srv[k], now(), S.tryM[k]); if (!r.ok) ok = false; } }
+    for (k in S.conf) if (Object.prototype.hasOwnProperty.call(S.conf, k) && !f.docs[k]) { d = dataFor(k); if (d) { r = FL.putDoc(f, k, d, S.srv[k] == null ? -1 : S.srv[k], now(), S.tryM[k]); if (!r.ok) ok = false; } }
     for (id in S.dels) if (Object.prototype.hasOwnProperty.call(S.dels, id)) { r = FL.putDoc(f, 'del:' + id, S.dels[id] === null ? { refs: [], unk: 1 } : { refs: S.dels[id] }, -1, now()); if (!r.ok) ok = false; }
-    for (a in S.pend) if (Object.prototype.hasOwnProperty.call(S.pend, a) && S.pend[a].saved === true) { r = FL.putImg(f, a, { size: S.pend[a].blob ? S.pend[a].blob.size : (S.pend[a].size || 1), type: S.pend[a].ext === 'webp' ? 'image/webp' : 'image/jpeg', page: S.pend[a].page }); if (!r.ok) ok = false; }
+    for (a in S.pend) if (Object.prototype.hasOwnProperty.call(S.pend, a) && S.pend[a].saved !== false) { r = FL.putImg(f, a, { size: S.pend[a].blob ? S.pend[a].blob.size : (S.pend[a].size || 1), type: S.pend[a].ext === 'webp' ? 'image/webp' : 'image/jpeg', page: S.pend[a].page }); if (!r.ok) ok = false; }
     FL.addRm(f, S.rmq);
     if (!S.noCache && S.cur && S.pages[S.cur] && (d = dataFor('p:' + S.cur))) S.st.savePage({ id: S.cur, data: d, srv: S.srv['p:' + S.cur] == null ? -1 : S.srv['p:' + S.cur] });
     S.q = f;
@@ -164,7 +165,7 @@
       if (key === 'som') {
         a = M.normSommaire(sv); b = M.normSommaire(data);
         if (sig(a) === sig(b)) return { conflict: false, base: m };
-        if (sig(b) === S.somSig) return { adopt: true, server: a };   /* ici le sommaire n'a pas changé de structure : on prend celui de l'autre appareil */
+        if (sig(b) === S.somSig && sig(M.normSommaire(S.som)) === S.somSig) return { adopt: true, server: a };   /* ici le sommaire n'a pas changé de structure : on prend celui de l'autre appareil */
         return { conflict: true, server: sv };
       }
       a = JSON.stringify(M.normPage(sv, key.slice(2)).els); b = JSON.stringify(M.normPage(data, key.slice(2)).els);
@@ -189,7 +190,7 @@
     return pre.then(function (v) {
       if (v.adopt) { S.busy[key] = 0; adoptSom(v.server); return; }
       if (v.conflict) { S.busy[key] = 0; S.dirty[key] = 1; S.conf[key] = v.server; persistNow(); showConf(); return; }
-      S.tryM[key] = data.maj; data.base = v.base;
+      S.tryM[key] = data.maj; persistNow(); data.base = v.base;
       return Promise.resolve(S.svc.db.doc(keyPath(key)).set(data)).then(function () {
         S.busy[key] = 0; S.tries[key] = 0; S.cas[key] = 0; S.net = 'ok'; S.auth = false; S.refused[key] = 0; S.ver[key] = 1;
         S.srv[key] = data.maj; delete S.tryM[key];
@@ -381,6 +382,7 @@
     }
     for (k in q.docs) if (Object.prototype.hasOwnProperty.call(q.docs, k) && k.indexOf('del:') === 0) { id = k.slice(4); S.dels[id] = q.docs[k].data.unk ? null : (q.docs[k].data.refs || []).filter(function (x) { return M.isImgName(x); }); }
     for (a in q.imgs) if (Object.prototype.hasOwnProperty.call(q.imgs, a)) S.pend[a] = { blob: null, page: q.imgs[a].page, ext: /\.webp$/.test(a) ? 'webp' : 'jpg', tries: 0, busy: 0, saved: true, size: q.imgs[a].size };
+    for (k in q.docs) if (Object.prototype.hasOwnProperty.call(q.docs, k) && q.docs[k].tm) S.tryM[k] = q.docs[k].tm;
     for (k in S.dirty) if (Object.prototype.hasOwnProperty.call(S.dirty, k) && !S.conf[k]) schedule(k, 400);
   }
   /* Après le chargement : images en attente (blobs dans IndexedDB), suppressions de page et d'images laissées en plan. */
