@@ -8688,6 +8688,18 @@ function shOf(e) { var s = e && e.x && e.x.sheet; return s && typeof s === 'obje
 function shGet(sh, path) { var p = path.split('.'), o = sh, i; for (i = 0; i < p.length && o != null; i++) o = o[p[i]]; return o == null ? '' : o; }
 function shLevel(e) { var t = 0; classesFromX(e.x).forEach(function (c) { t += c.lv; }); return Math.max(1, t); }
 function shPb(e) { return 2 + Math.floor((shLevel(e) - 1) / 4); }
+/* lot 11C : lanceuses de la fiche (classe, niveau, caractéristique d'incantation, DD de sauvegarde, bonus d'attaque de sort) : UN SEUL calcul, utilisé par le bloc « Magie » de la fiche ET par « Aujourd'hui ».
+   third = vrai : ajoute aussi les sous-classes à un tiers de lanceur (Chevalier occulte, Escroc arcanique), que le bloc « Magie » de la fiche ne liste pas. */
+function shCasters(e, third) {
+var ab = shAbs(e), pb = shPb(e), out = [];
+classesFromX(e && e.x).forEach(function (c) {
+var cls = classByName(c.n), k = cls && cls.cast ? cls.cast.ab : (third && cls && isThird(c) ? castAbOf(c) : '');
+if (!cls || !k) return;
+var am = mod10(ab[k]);
+out.push({ n: cls.n, lv: c.lv, k: k, dc: 8 + pb + am, atk: pb + am });
+});
+return out;
+}
 function shAbs(e) { var ab = {}; ABIL.forEach(function (k) { ab[k[0]] = e.x && e.x.ab && e.x.ab[k[0]] != null ? int(e.x.ab[k[0]], 10) : 10; }); return ab; }
 function shSvDef(e) {
 var out = {}, cl = classByName(classesFromX(e.x)[0].n);
@@ -8748,11 +8760,10 @@ h += '<div class="shg">' + shF('age', 'Âge', sh) + shF('taille', 'Taille', sh) 
 h += shF('apparence', 'Apparence du personnage', sh, { ta: 1 }) + shF('histoire', 'Histoire du personnage', sh, { ta: 1, h: 130 }) +
 '<h3>Alliés et organisations</h3>' + shF('allies.nom', 'Nom de l\'organisation ou du symbole', sh) + shF('allies.txt', 'Alliés et organisations', sh, { ta: 1 }) + shF('extra', 'Capacités et traits supplémentaires', sh, { ta: 1 });
 } else if (id === 'pvShMg') {
-var ents = mcEntries(classesFromX(x)).filter(function (z) { return z.cls.cast; }), sl = tkSlots(e), u = tkUse(e);
+var ents = shCasters(e), sl = tkSlots(e), u = tkUse(e);
 if (!ents.length) return '<p class="hint" style="margin:0">Ce personnage ne lance pas de sorts (aucune classe de lanceur sur la fiche).</p>';
 h += ents.map(function (z) {
-var k = z.cls.cast.ab, am = mod10(ab[k]);
-return '<div class="shsum"><b>' + esc(z.cls.n) + '</b> niv. ' + z.lv + '<div class="shg shstat"><div><b>' + k.toUpperCase() + '</b><span>Caractéristique</span></div><div><b>' + (8 + pb + am) + '</b><span>DD de sauvegarde</span></div><div><b>' + sgn(pb + am) + '</b><span>Bonus d\'attaque</span></div></div></div>';
+return '<div class="shsum"><b>' + esc(z.n) + '</b> niv. ' + z.lv + '<div class="shg shstat"><div><b>' + z.k.toUpperCase() + '</b><span>Caractéristique</span></div><div><b>' + z.dc + '</b><span>DD de sauvegarde</span></div><div><b>' + sgn(z.atk) + '</b><span>Bonus d\'attaque</span></div></div></div>';
 }).join('');
 h += '<div class="shmg-sl"><h3>Emplacements de sorts</h3><div class="tk">';
 var any = false;
@@ -13948,7 +13959,11 @@ function ajInfo() {
 var e = myEntry();
 if (!e || role !== 'joueur') return null;
 var c = myC(), act = byId(S.activeId), fight = !!act && !S.won, kid = !!(c && act && act.owner === c.id), my = fight && !!(c && act && (act.id === c.id || kid));
-var o = { name: e.name, line: '', fight: fight, round: S.round, myTurn: my, who: act ? act.name : '', kid: fight && kid, eco: null, slots: null, conds: [] }, seen = {}, u = null;
+var o = { id: e.id, name: e.name, line: '', fight: fight, round: S.round, myTurn: my, who: act ? act.name : '', kid: fight && kid, eco: null, slots: null, conds: [], casters: [], ab: [], equip: '', notes: [] }, seen = {}, u = null, abx = shAbs(e);
+/* lot 11C : caractéristiques, sac et notes en LECTURE SEULE ; lanceuses = shCasters (même calcul que la fiche) */
+o.ab = ABIL.map(function (k) { return { k: k[0], l: k[1], v: abx[k[0]], m: sgn(mod10(abx[k[0]])) }; });
+o.equip = String((e.x && e.x.equip) || '').slice(0, 4000);
+o.notes = nSorted(notes.filter(nMine)).slice(0, 30).map(function (n) { return { id: String(n.id || ''), t: String(n.title || ''), c: String(n.cat || ''), x: String(n.text || '').slice(0, 800), pin: !!n.pin }; });
 if (fight && c) { var eo = ecoOf(c); o.eco = { a: eo.a, b: eo.b, r: eo.r }; }
 if (tkOK(e)) {
 var sl = tkSlots(e), lv = [];
@@ -13956,6 +13971,7 @@ u = tkUse(e);
 sl.slots.forEach(function (mx, i) { if (mx > 0) lv.push({ l: i + 1, max: mx, used: Math.min(mx, int(u.sl[String(i + 1)], 0)) }); });
 o.slots = { lv: lv, pact: sl.pact ? { n: sl.pact.n, lvl: sl.pact.lvl, used: Math.min(sl.pact.n, u.pa) } : null };
 o.line = classLine(classesFromX(e.x));
+o.casters = shCasters(e, true).map(function (z) { return { n: z.n, lv: z.lv, k: z.k.toUpperCase(), full: SH_AB[z.k] || '', dc: z.dc, atk: sgn(z.atk) }; });
 }
 if (c) {
 (c.conds || []).forEach(function (k) { var d = durOf(c, k); seen[k] = 1; o.conds.push({ k: k === 'Concentration' && u && u.conc ? 'Concentration : ' + u.conc : k, n: d ? d.n : null }); });
@@ -13999,7 +14015,9 @@ setView('combat'); $('breset').click(); bf.q = o.n; $('bs').value = o.n; bChange
 }
 }
 try {
-if (window.tylAuj && window.tylAuj.bind) window.tylAuj.bind({ role: function () { return role; }, entry: myEntry, info: ajInfo, goPlay: function () { pvtGo('jouer'); } });
+if (window.tylAuj && window.tylAuj.bind) window.tylAuj.bind({ role: function () { return role; }, entry: myEntry, info: ajInfo, goPlay: function () { pvtGo('jouer'); },
+/* lot 11C : « ouvrir dans la fiche » (notes, sac) : va à la section de la fiche existante et l'ouvre ; aucune écriture */
+goSec: function (id) { try { pvtGoSec(id); } catch (e0) { /* ignoré */ } var b = $(id); if (b && b.tagName === 'DETAILS') b.open = true; try { if (b) b.scrollIntoView({ block: 'start' }); } catch (e1) { /* ignoré */ } } });
 } catch (e) { /* ignoré */ }
 try {
 if (window.tylRech && window.tylRech.bind) window.tylRech.bind({

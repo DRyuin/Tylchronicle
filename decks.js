@@ -1143,6 +1143,8 @@
   api.onEntry = function () { try { sync(); paintBar(); } catch (e) { /* ignoré */ } };
   /* lot 11A (écran « Aujourd'hui ») : deck actif en lecture seule, ou null */
   api.actif = function () { try { var d = activeDeck(); return d && available() ? { nom: String(d.nom || ''), n: (d.sorts || []).length, todo: !!todo(d) } : null; } catch (e) { return null; } };
+  /* lot 11C : nombre de decks de la joueuse (0 si les decks sont indisponibles) : le bouton « Mon deck de cartes » d'Aujourd'hui n'apparaît que s'il y en a au moins un */
+  api.nb = function () { try { return available() && S.cfg && S.cfg.actif === true && S.doc && S.doc.decks ? liveDecks(S.doc.decks).length : 0; } catch (e) { return 0; } };
   api.btnHTML = btnHTML; api.only = only; api.deckView = deckView; api.setFilter = setFilter; api.rank = rank;
   api.onCfg = [];
   api.open = function () { openUI(null); };

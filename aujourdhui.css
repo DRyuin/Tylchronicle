@@ -19,18 +19,29 @@ html.aj-lock, html.aj-lock body { overflow: hidden; overscroll-behavior: none; }
 @media (max-width: 420px) { #ajOv .aj-closel { display: none; } }
 
 #ajOv .aj-main { max-width: 640px; margin: 0 auto; padding: 14px 16px 40px; display: flex; flex-direction: column; gap: 12px; }
-#ajOv .aj-box { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+#ajOv .aj-box { display: flex; flex-direction: column; gap: 0; min-width: 0; padding: 0 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
 #ajOv .aj-box[hidden] { display: none; }
 #ajOv .aj-box > h3 { font-family: var(--font-display); font-size: 1rem; letter-spacing: .06em; text-transform: uppercase; color: var(--brass-ink); }
+/* lot 11C : en-tête de section = bouton pleine largeur (cible >= 44 px), flèche ▸ (pliée) / ▾ (dépliée), résumé discret à droite */
+#ajOv .aj-hd { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; text-align: left; cursor: pointer; border-radius: 10px; }
+#ajOv .aj-arr { flex: none; width: 1.1em; text-align: center; }
+#ajOv .aj-ht { flex: none; }
+#ajOv .aj-hs { flex: 1 1 auto; min-width: 0; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-body); font-size: .95rem; letter-spacing: 0; text-transform: none; font-weight: 400; color: var(--muted); }
+#ajOv .aj-body { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 2px 0 14px; }
+#ajOv .aj-body[hidden] { display: none; }
+#ajOv .aj-pvhost > h2 { display: none; }   /* le titre est celui de l'en-tête de section */
 #ajOv .aj-nextbox { border: 2px solid var(--brass); background: var(--brass-soft); }
 #ajOv .aj-nextl { font-size: 1.15rem; font-weight: 700; }
 #ajOv .aj-nextl.me { color: var(--brass-ink); }
 #ajOv .aj-note { font-size: .95rem; color: var(--muted); }
 #ajOv .aj-lvls, #ajOv .aj-conds { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; }
 #ajOv .aj-lvls { flex-direction: column; flex-wrap: nowrap; gap: 6px; }
-#ajOv .aj-lvl { display: grid; grid-template-columns: minmax(5.5em, auto) 1fr auto; align-items: center; gap: 4px 12px; min-height: 44px; }
+#ajOv .aj-lvl { position: relative; display: grid; grid-template-columns: minmax(5.5em, auto) minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; min-height: 44px; }
 #ajOv .aj-lbl { font-weight: 700; }
-#ajOv .aj-pips { letter-spacing: .2em; color: var(--primary); font-size: 1.15rem; overflow-wrap: anywhere; }
+#ajOv .aj-pips { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+#ajOv .aj-pip { flex: none; width: 44px; height: 44px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: 50%; background: var(--surface-2); color: var(--primary); font-size: 1.25rem; line-height: 1; cursor: pointer; }
+#ajOv .aj-pip.on { border-color: var(--primary); background: var(--surface); }
+#ajOv .aj-pip:active { transform: scale(.94); }
 #ajOv .aj-n { font-variant-numeric: tabular-nums; white-space: nowrap; }
 #ajOv .aj-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 #ajOv .aj-chip, #ajOv .aj-cond { display: inline-flex; align-items: center; min-height: 36px; padding: 4px 12px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); font-size: .95rem; overflow-wrap: anywhere; }
@@ -41,6 +52,27 @@ html.aj-lock, html.aj-lock body { overflow: hidden; overscroll-behavior: none; }
 #ajOv .aj-pref { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: .95rem; cursor: pointer; }
 #ajOv .aj-pref input { width: 22px; height: 22px; flex: none; accent-color: var(--primary); }
 #ajOv .tylpv .btn { min-height: 44px; }
+#ajOv .aj-wide { align-self: stretch; justify-content: center; }
+#ajOv .aj-castl { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+#ajOv .aj-castl[hidden] { display: none; }
+#ajOv .aj-cast { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 8px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
+#ajOv .aj-cn { grid-column: 1 / -1; font-weight: 700; overflow-wrap: anywhere; }
+#ajOv .aj-cf { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+#ajOv .aj-cl { font-size: .9rem; color: var(--muted); line-height: 1.25; overflow-wrap: anywhere; }
+#ajOv .aj-cv { font-size: 1.35rem; font-variant-numeric: tabular-nums; }
+#ajOv .aj-abs { list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+#ajOv .aj-ab { display: flex; flex-direction: column; align-items: center; gap: 0; padding: 8px 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); min-width: 0; }
+#ajOv .aj-abl { font-size: .9rem; font-weight: 700; letter-spacing: .06em; color: var(--muted); }
+#ajOv .aj-abm { font-size: 1.4rem; font-variant-numeric: tabular-nums; }
+#ajOv .aj-abv { font-size: .95rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+#ajOv .aj-notes, #ajOv .aj-bag { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+#ajOv .aj-note-i { display: flex; flex-direction: column; gap: 4px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); min-width: 0; }
+#ajOv .aj-nh { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+#ajOv .aj-nt { overflow-wrap: anywhere; }
+#ajOv .aj-nc { font-size: .9rem; color: var(--muted); }
+#ajOv .aj-ntx { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 14em; overflow-y: auto; }
+#ajOv .aj-bagl { padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); overflow-wrap: anywhere; white-space: pre-wrap; }
+@media (max-width: 560px) { #ajOv .aj-cast { grid-template-columns: 1fr; } #ajOv .aj-cf { flex-direction: row; align-items: baseline; justify-content: space-between; gap: 12px; } }
 @media (prefers-reduced-motion: reduce) { #ajOv * { transition: none !important; animation: none !important; } }
 
 /* bouton d'en-tête joueuse (premier de l'en-tête) : même gabarit que « Son » ; le libellé disparaît sur téléphone (icône seule, 44 px) */
