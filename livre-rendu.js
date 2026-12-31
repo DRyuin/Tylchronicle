@@ -12,6 +12,7 @@
     if (typeof c === 'string') return c;
     if (c === 0) return theme.ink;
     if (c === 11) return theme.brass;
+    if (theme.pal && theme.pal[c]) return theme.pal[c];   /* encres de l'habillage (nouvelle vue) : mêmes numéros, autres teintes */
     return PAL[c] || theme.ink;
   }
   function measurer() {
@@ -95,14 +96,16 @@
     var k = 1 / ar;
     g.save();
     g.shadowColor = 'rgba(0,0,0,0.28)'; g.shadowBlur = 10 * (C.dpr || 1); g.shadowOffsetY = 2 * (C.dpr || 1);
+    if (T.cuir) { g.drawImage(T.cuir, -0.035, -0.035, 1.07, k + 0.07); g.shadowColor = 'transparent'; g.fillStyle = T.line; g.fillRect(0.006, 0.006, 1.006, k); }
     g.fillStyle = T.paper; g.fillRect(0, 0, 1, k);
+    if (T.feuille) g.drawImage(T.feuille, 0, 0, 1, k);
     g.restore();
     g.save(); g.beginPath(); g.rect(0, 0, 1, k); g.clip();
     drawFond(g, fond, ar, C, T);
     g.restore();
   }
   function drawEls(g, els, ar, C, T, skipId) {
-    var i, e, R = root.tylBoardDraw, K = { colorOf: function (c) { return colorOf(c, T); }, theme: T, img: function (a) { var o = imgSrc ? imgSrc(a) : null; return o || { ok: false, im: null }; }, s: C.s, ox: C.ox, oy: C.oy, mj: false, dpr: C.dpr };
+    var i, e, R = root.tylBoardDraw, K = { colorOf: function (c) { return colorOf(c, T); }, theme: T, img: function (a) { var f = C.img || imgSrc, o = f ? f(a) : null; return o || { ok: false, im: null }; }, s: C.s, ox: C.ox, oy: C.oy, mj: false, dpr: C.dpr };
     g.save(); g.beginPath(); g.rect(0, 0, 1, 1 / ar); g.clip();
     for (i = 0; i < els.length; i++) {
       e = els[i];

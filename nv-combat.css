@@ -1,0 +1,40 @@
+/* nv-combat.css : mode combat de l'écran Héros. Tout sélecteur commence par #nv. */
+#nv .nv-sec[data-nv="nv-combat"]{background:var(--nv-act);color:var(--nv-onact)}
+#nv .nv-sec[data-nv="nv-combat"] h2{font-size:1.5rem}
+#nv .nv-sec[data-nv="nv-combat"] p{margin-top:6px;overflow-wrap:anywhere;font-weight:500}
+#nv .nv-sec[data-nv="nv-combat"] :focus-visible{outline-color:var(--nv-onact)}
+#nv .nv-cb-eco{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:8px}
+#nv button.nv-cb-case{display:grid;justify-items:center;align-content:center;gap:0;padding:4px 2px;color:var(--nv-onact);background:rgba(31,13,2,.08);border:2px solid var(--nv-onact);overflow-wrap:anywhere}
+#nv button.nv-cb-case small{font-size:.85rem;font-weight:500}
+#nv button.nv-cb-case.nv-cb-pris{border-style:dashed;background:none}
+#nv button.nv-cb-case.nv-cb-pris .nv-cb-nom{text-decoration:line-through}
+#nv button.nv-cb-case:disabled{opacity:1;border-width:1px}
+#nv .nv-sec[data-nv="nv-combat"] .nv-cb-alerte,#nv .nv-sec[data-nv="nv-combat"] .nv-cb-err{font-weight:800;border:2px solid var(--nv-onact);border-radius:5px;padding:6px 8px}
+#nv button.nv-cb-fort,#nv button.nv-cb-ecran{display:block;width:100%;margin-top:8px}
+#nv button.nv-cb-fort{background:var(--nv-onact);color:var(--nv-act);border-color:transparent}
+#nv button.nv-cb-ecran{background:none;color:var(--nv-onact);border:2px solid var(--nv-onact)}
+
+#nv [data-nv="nv-combat-etat"] h3{margin:0 0 4px}
+#nv [data-nv="nv-combat-etat"] .nv-corps>*+h3{margin-top:12px}
+#nv .nv-cb-conds li{padding:4px 0;overflow-wrap:anywhere}
+#nv .nv-cb-conds li+li{border-top:1px solid var(--nv-cut)}
+#nv .nv-cb-ds{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+#nv .nv-cb-ds span{min-width:8.5rem}
+#nv .nv-cb-ds i{width:16px;height:16px;border:2px solid var(--nv-act);transform:rotate(45deg);margin:0 3px}
+#nv .nv-cb-ds i.nv-on{background:var(--nv-act)}
+
+#nv .nv-cb-ordre summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:10px;list-style:none}
+#nv .nv-cb-ordre summary::-webkit-details-marker{display:none}
+#nv .nv-cb-ordre summary::before{content:"";width:9px;height:9px;flex:none;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(-45deg)}
+#nv .nv-cb-ordre[open] summary::before{transform:rotate(45deg)}
+#nv .nv-cb-ordre ol{list-style:none;margin:0;padding:0}
+#nv .nv-cb-ordre li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 8px;overflow-wrap:anywhere}
+#nv .nv-cb-ordre li+li{border-top:1px solid var(--nv-cut)}
+#nv .nv-cb-ordre li.nv-cb-actif{border-left:4px solid var(--nv-act);background:var(--nv-key)}
+#nv .nv-cb-ordre li.nv-cb-bas b{text-decoration:line-through}
+#nv .nv-cb-ordre li>span{text-align:right;flex:none;max-width:45%}
+#nv .nv-cb-joue{margin-left:8px;color:var(--nv-act);font-weight:800}
+
+#nv #nv-bas button.nv-cb-barre{background:#a32d1c;color:#fff}
+#nv #nv-bas button.nv-cb-barre:disabled{opacity:.55}
+#nv #nv-toast button.nv-cb-voir{background:var(--nv-act);color:var(--nv-onact)}

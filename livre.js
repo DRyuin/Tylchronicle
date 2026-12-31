@@ -10,18 +10,23 @@
 (function (root) {
   'use strict';
   var doc = root.document;
-  if (!doc) return;
+  if (!doc || root.tylLivre) return;   /* deux chargeurs (ancienne et nouvelle vue) : une seule exécution */
   var NEED = ['tableau-rendu.js', 'livre-modele.js', 'tableau-vue.js', 'livre-rendu.js', 'livre-image.js', 'livre-file.js'];
   var DEBOUNCE = 1000, MAX_WAIT = 8000;
   var $ = function (id) { return doc.getElementById(id); };
   var M = null, BM = null, D = null, VW = null, LI = null, FL = null;     /* livre-modele, tableau-modele, livre-rendu, tableau-vue, livre-image */
+  /* Un seul onglet écrit (livre-file.js, lock). Sans le verrou : LECTURE SEULE (ni fichier local, ni envoi, ni modification). */
+  var LK = null;
+  var SETTLE_MS = 300;   /* le stockage local d'un autre onglet met quelques millisecondes à nous parvenir : on attend avant de relire */
 
   var S = { built: false, open: false, ready: false, off: false, svc: null, uid: '', som: null, pages: {}, cur: '', tool: 'pen', color: 0, th: 1, fs: 1, shape: 'rect', fill: false, sel: '', editing: '', editSnap: null, editGood: '',
     hist: null, dirty: {}, busy: {}, again: {}, tm: {}, first: {}, tries: {}, touched: {}, V: null, theme: null, opener: null, pushed: false, msgT: 0, mq: null, mo: null, gest: null, fingerDraws: true, fingerSet: false, penSeen: false, kb: false, saveState: 'ok', gen: 0, mode: 'page', searchT: 0, searchGen: 0, removed: {}, chg: {}, imgs: {}, pend: {}, bad: {}, seen: {}, imgN: null, rmq: [], rmT: 0,
-    srv: {}, tryM: {}, ver: {}, cas: {}, delTry: {}, qApplied: false, noCache: false, purged: false, conf: {}, refused: {}, dels: {}, somSig: '', q: null, st: null, qLoaded: false, qOk: true, qFull: false, persistT: 0, net: 'ok', auth: false };
+    yielding: false, mine: false, checking: false, prep: 0, epoch: 0, want: '', suspended: false, takeT: 0, followT: 0, srv: {}, tryM: {}, ver: {}, cas: {}, delTry: {}, qApplied: false, noCache: false, purged: false, conf: {}, refused: {}, dels: {}, somSig: '', q: null, st: null, qLoaded: false, qOk: true, qFull: false, persistT: 0, net: 'ok', auth: false };
 
   /* Commentaires du MJ (lecture seule) : liste publique connue, abonnement, panneau ouvert. Aucun lien avec la file d'enregistrement du livre. */
   var C = { list: [], uid: '', unsub: null, open: false, gen: 0 };
+  /* Habillage de la nouvelle vue (nv-livre.js) : facultatif, relu à chaque ouverture. Sans lui, rien ne change. */
+  function habit(quoi, a) { var h = S.habit; if (!h || !h[quoi]) return; try { h[quoi](a); } catch (e) { if (root.console) root.console.error('livre : habillage', e); } }
   function enabled() { return !(root.TYL_CONFIG && root.TYL_CONFIG.livre === false); }
   function lsGet(k) { try { return root.localStorage.getItem(k); } catch (e) { return null; } }
   function lsSet(k, v) { try { root.localStorage.setItem(k, v); } catch (e) { /* ignoré */ } }
@@ -33,6 +38,10 @@
     if (at) for (k in at) if (Object.prototype.hasOwnProperty.call(at, k)) e.setAttribute(k, at[k]);
     return e;
   }
+  /* « mine » : le verrou est à nous ET la file a été relue depuis (un verrou tout juste arrivé ne permet pas encore d'écrire). */
+  function canStore() { return !LK || (S.mine && LK.holds()); }          /* écrire sur l'appareil, envoyer */
+  function canEdit() { return S.ready && !S.yielding && canStore(); }    /* modifier le livre */
+  function readOnly() { return !!LK && (S.yielding || !canStore()); }
   function btn(id, cls, txt, at) { var e = mk('button', id, 'lv-btn' + (cls ? ' ' + cls : ''), txt, at); e.type = 'button'; return e; }
   function clone(v) { return JSON.parse(JSON.stringify(v)); }
   function now() { return Date.now(); }
@@ -52,6 +61,7 @@
     if (st === 'auth') return S.qOk ? 'Session expirée : reconnecte-toi (gardé sur cet appareil)' : 'Session expirée : reconnecte-toi';
     if (st === 'conf') return 'Choix à faire : modifié ailleurs';
     if (st === 'bad') return 'Non enregistré';
+    if (st === 'ro') return 'Lecture seule';
     return '';
   }
   function setSave(st) {
@@ -62,7 +72,8 @@
   function hasKeys(o) { var k; for (k in o) if (Object.prototype.hasOwnProperty.call(o, k) && o[k]) return true; return false; }
   function refreshSave() {
     var pend = anyPending(), st;
-    if (hasKeys(S.conf)) st = 'conf';
+    if (readOnly()) st = 'ro';
+    else if (hasKeys(S.conf)) st = 'conf';
     else if (pend && S.auth) st = 'auth';
     else if (hasKeys(S.refused)) st = 'bad';
     else if (pend && (S.net === 'down' || (root.navigator && root.navigator.onLine === false))) st = 'off';
@@ -100,6 +111,7 @@
   /* Anti-rebond d'environ 1 s, mais jamais plus de MAX_WAIT (8 s) après la PREMIÈRE modification non envoyée : des traits rapprochés ne repoussent plus l'envoi indéfiniment. */
   function mark(key) {
     var t = now(), w;
+    if (!canStore()) return;
     if (key !== 'som') S.chg[key.slice(2)] = 1;
     if (!S.dirty[key] || !S.first[key]) S.first[key] = t;
     S.dirty[key] = 1;
@@ -110,11 +122,12 @@
 
   /* File locale (livre-file.js) : tout ce qui n'est pas encore dans la base est écrit sur CET appareil (localStorage : synchrone, sûr à la fermeture) AVANT l'envoi. */
   /* Cache local du sommaire / de la dernière page (lecture hors ligne) : plus écrit après une déconnexion ou une session perdue (audit M1). */
-  function cacheSom(som) { if (S.st && !S.noCache) S.st.saveSom(som); }
+  function cacheSom(som) { if (S.st && !S.noCache && canStore()) S.st.saveSom(som); }
   function onPurge(ev) {
     var keep = !!(ev && ev.detail && ev.detail.keepQueue);
     S.noCache = true; clearTimeout(S.persistT); S.persistT = 0;
-    if (!keep) { S.purged = true; S.off = true; C.list = []; }   /* déconnexion demandée : plus rien n'est écrit sur l'appareil, plus rien n'est envoyé */
+    stopTake(); if (LK && !LK.holds()) LK.stopWait();   /* plus de session ici : on ne prend pas la main ; celui qui l'a la rend en rechargeant */
+    if (!keep) { S.purged = true; S.off = true; C.list = []; if (LK) LK.quiet(); }   /* déconnexion demandée : plus rien n'est écrit sur l'appareil, plus rien n'est envoyé */
   }
   root.addEventListener('tyl-livre-purge', onPurge);
   function openQueue() {
@@ -132,7 +145,7 @@
   function persistNow() {
     var f, k, d, r, ok = true, a, id;
     clearTimeout(S.persistT); S.persistT = 0;
-    if (!S.st || !FL || S.purged) return;
+    if (!S.st || !FL || S.purged || !canStore()) return;
     /* TANT QUE la file locale n'a pas été rejouée dans l'état (applyQueue), on ne la réécrit JAMAIS : le livre n'est pas encore chargé, l'état est vide, l'écrire effacerait les modifications en attente */
     if (!S.qApplied) return;
     f = FL.empty(S.uid);
@@ -149,6 +162,7 @@
     if (!S.qOk && !S.qFull && !FL.isEmpty(f)) { S.qFull = true; msg(FL.FULL, true, 12000); }
     if (S.qOk) S.qFull = false;
     if (S.saveState === 'off' || S.saveState === 'auth') refreshSave();
+    if (LK) { LK.setSafe(S.qOk && !unsavedImg()); if (!S.open) releaseSoon(); }
   }
   /* Version du serveur : est-elle celle que nous prolongeons ? Sinon quelqu'un d'autre (autre appareil) a écrit ce document depuis. Jamais d'écrasement sans le dire.
      Rend aussi la date `maj` à prolonger (base) : le SERVEUR la revérifie à l'écriture (compare-and-set, migration 022). Une page qui existait sur le serveur et n'y est
@@ -178,9 +192,9 @@
      Relecture (GET) seulement au PREMIER envoi d'un document ouvert (ou après une erreur) : ensuite la base envoyée est celle de notre dernière écriture et le serveur refuse
      (« conflit-livre ») si quelqu'un a écrit entre-temps : on retombe alors sur la relecture, qui montre le bandeau. */
   function send(key) {
-    var data, wasPage = key !== 'som', pre;
+    var data, wasPage = key !== 'som', pre, ep = S.epoch;
     clearTimeout(S.tm[key]);
-    if (S.off || !S.svc || S.conf[key]) return Promise.resolve();
+    if (S.off || !S.svc || S.conf[key] || S.yielding || !canStore()) return Promise.resolve();
     if (S.busy[key]) { S.again[key] = 1; return Promise.resolve(); }
     if (!S.dirty[key]) return Promise.resolve();
     data = serialize(key);
@@ -188,10 +202,13 @@
     delete S.dirty[key]; delete S.first[key]; S.busy[key] = 1;
     pre = S.ver[key] ? Promise.resolve({ conflict: false, base: S.srv[key] == null ? -1 : S.srv[key] }) : checkRemote(key, data);
     return pre.then(function (v) {
+      if (ep !== S.epoch) return;   /* l'onglet a cédé puis relu le livre entre-temps */
+      if (S.yielding || !canStore()) { S.busy[key] = 0; S.dirty[key] = 1; return; }
       if (v.adopt) { S.busy[key] = 0; adoptSom(v.server); return; }
       if (v.conflict) { S.busy[key] = 0; S.dirty[key] = 1; S.conf[key] = v.server; persistNow(); showConf(); return; }
       S.tryM[key] = data.maj; persistNow(); data.base = v.base;
       return Promise.resolve(S.svc.db.doc(keyPath(key)).set(data)).then(function () {
+        if (ep !== S.epoch) return;
         S.busy[key] = 0; S.tries[key] = 0; S.cas[key] = 0; S.net = 'ok'; S.auth = false; S.refused[key] = 0; S.ver[key] = 1;
         S.srv[key] = data.maj; delete S.tryM[key];
         if (key === 'som') { S.somSig = sig(M.normSommaire(data)); cacheSom(M.normSommaire(data)); }
@@ -201,6 +218,7 @@
       });
     }).then(null, function (e) {
       var cas = isCas(e), n;
+      if (ep !== S.epoch) return;
       S.busy[key] = 0; S.dirty[key] = 1; S.again[key] = 0; S.ver[key] = 0;
       if (cas && (S.cas[key] = (S.cas[key] || 0) + 1) <= 5) { schedule(key, 100); return; }   /* le serveur a vu une autre version : on relit, et le bandeau s'affiche s'il y a lieu */
       if (!cas && e && e.code === 'invalid_argument') { S.refused[key] = 1; refreshSave(); msg('Le serveur a refusé d\'enregistrer ' + (wasPage ? 'cette page' : 'le sommaire') + '. Elle reste ouverte ici.', true, 0); return; }
@@ -212,6 +230,7 @@
   }
   function flushAll() {
     var k, ps = [];
+    if (!canStore()) return Promise.resolve();
     for (k in S.pend) if (Object.prototype.hasOwnProperty.call(S.pend, k)) ps.push(uploadImg(k));
     for (k in S.dirty) if (Object.prototype.hasOwnProperty.call(S.dirty, k) && S.dirty[k]) ps.push(send(k));
     return Promise.all(ps);
@@ -230,7 +249,7 @@
   function showConf() {
     var ks = Object.keys(S.conf).filter(function (k) { return S.conf[k]; }), c = $('lvConf'), gone;
     if (!c) return;
-    if (!ks.length) { c.hidden = true; refreshSave(); return; }
+    if (!ks.length || readOnly()) { c.hidden = true; refreshSave(); return; }
     gone = isGone(ks[0]);
     $('lvConfT').textContent = gone
       ? 'Cette page a été supprimée sur un autre appareil. Restaurer la recrée avec ta version et la remet dans le sommaire ; abandonner la retire d\'ici. Rien n\'a été recréé pour l\'instant.'
@@ -256,7 +275,7 @@
   }
   function confKeep() {
     var key = confKey(), sv = key ? S.conf[key] : null;
-    if (!key) return;
+    if (!key || !canEdit()) return;
     if (isGone(key)) { restoreGone(key); return; }
     delete S.conf[key]; S.srv[key] = (sv && typeof sv.maj === 'number') ? sv.maj : -1; S.ver[key] = 0; S.dirty[key] = 1;
     showConf(); persistNow(); send(key);
@@ -277,7 +296,7 @@
   }
   function confTake() {
     var key = confKey(), sv = key ? S.conf[key] : null, id, p, a;
-    if (!key) return;
+    if (!key || !canEdit()) return;
     if (isGone(key)) { abandonGone(key); return; }
     delete S.conf[key]; delete S.dirty[key]; clearTimeout(S.tm[key]); S.ver[key] = 0;
     if (sv) {
@@ -298,7 +317,7 @@
   /* Date de dernière modification d'une page dans le sommaire : au plus toutes les 30 s (et à la sortie de la page). */
   function touchSom(id, force) {
     var t = now();
-    if (!S.som || M.indexOf(S.som, id) < 0) return;
+    if (!S.som || M.indexOf(S.som, id) < 0 || !canStore()) return;
     if (!S.chg[id]) return;   /* page non modifiée depuis la dernière date : rien à écrire */
     if (!force && S.touched[id] && t - S.touched[id] < 30000) return;
     S.touched[id] = t; delete S.chg[id]; S.som = M.touchPage(S.som, id, t); mark('som');
@@ -401,12 +420,13 @@
   }
   function imgLost(a) {
     var pd = S.pend[a], id = pd && pd.page, p = id ? S.pages[id] : null, i;
+    if (!canStore()) return;
     delete S.pend[a]; S.bad[a] = 1;
     if (p) { for (i = p.els.length - 1; i >= 0; i--) if (p.els[i].t === 'img' && p.els[i].a === a) p.els.splice(i, 1); if (id === S.cur) { S.sel = ''; changed(); } else mark('p:' + id); }
     msg('Une image en attente n\'a pas pu être retrouvée sur cet appareil : elle a été retirée de la page.', true, 12000);
   }
   function startPage(g) {
-    var last = lsGet('tyl-livre-last-' + S.uid), ord = S.som.ordre, i;
+    var last = S.want || lsGet('tyl-livre-last-' + S.uid), ord = S.som.ordre, i;
     S.cur = ord[0].id;
     if (last && M.indexOf(S.som, last) >= 0) S.cur = last;
     if (S.pages[S.cur]) return Promise.resolve();
@@ -438,6 +458,7 @@
         if (g !== S.gen) return;
         if (r.ds && r.ds.exists) { S.som = M.normSommaire(r.ds.data()); S.srv.som = S.som.maj; S.somSig = sig(S.som); cacheSom(S.som); }
         else if (r.err || (S.q && S.q.docs.som)) { S.som = localSom(); if (!S.som) throw (r.err || new Error('hors ligne')); if (r.err) S.srv.som = (S.q.docs.som ? S.q.docs.som.srv : S.som.maj); else S.srv.som = -1; S.somSig = sig(S.som); }
+        else if (!canStore()) { nid = M.newId(); S.som = M.newSommaire(nid, now()); S.pages[nid] = M.newPage(nid, 'vierge', 0); S.cur = nid; return; }   /* lecture seule : rien n'est créé */
         else return createBook().then(function () { applyQueue(); S.qApplied = true; if (!S.cur) return startPage(g); });
         applyQueue(); S.qApplied = true;
         if (!S.som.ordre.length) { nid = M.newId(); S.som = M.addPage(S.som, nid, now()); S.pages[nid] = M.newPage(nid, 'vierge', now()); S.seen[nid] = []; S.srv['p:' + nid] = -1; S.cur = nid; mark('p:' + nid); mark('som'); return; }
@@ -445,7 +466,7 @@
       });
     }).then(function () {
       if (g !== S.gen || S.off) return;
-      S.ready = true; showBook(); refreshImgCount(); resumeQueue(); refreshSave();
+      S.ready = true; showBook(); refreshImgCount(); resumeQueue(); syncRO();
     }, function (e) {
       if (g !== S.gen) return;
       if (e && e.code === 'invalid_argument') { serverNotReady(); return; }
@@ -454,6 +475,8 @@
   }
   function curPage() { return S.pages[S.cur] || null; }
   function curEls() { var p = curPage(); return p ? p.els : []; }
+  function geste(id) { return curEls().filter(function (e) { return M.memeGeste(e.id, id); }); }
+  function borne(v) { return Math.max(-0.5, Math.min(1.5, v)); }
   function findEl(id) { var els = curEls(), i; for (i = 0; i < els.length; i++) if (els[i].id === id) return els[i]; return null; }
 
 
@@ -525,23 +548,29 @@
     if (!api) return Promise.resolve(null);
     return Promise.resolve(api.list()).then(function (l) { S.imgN = l.length; return S.imgN; }, function () { return null; });
   }
+  var IMG_LOST = 'Image non ajoutée : ton livre est ouvert ailleurs. Touche « Écrire ici » puis choisis-la de nouveau.';
   function onImgFile(file) {
     var p = curPage(), id = S.cur, api = imgApi(), probe;
     if (!file) return;
+    if (readOnly()) { msg(IMG_LOST, true, 9000); return; }
     if (!S.ready || !p) { msg('Le livre n\'est pas encore prêt : réessaie dans un instant.', true); return; }
     if (!api) { msg('Les images ne sont pas disponibles pour l\'instant (connexion ?).', true); return; }
     probe = M.canAdd(p, { id: 'zzzzzzzz', t: 'img', a: 'l:00000000000000000000000000000000.jpg', x: 0, y: 0, w: 0.3, r: 1 });
     if (!probe.ok) { msg(probe.msg, true); return; }
+    /* compté dès maintenant : une cession attend que l'image soit posée */
+    var ep = S.epoch;
+    S.prep++;
+    function done() { if (ep === S.epoch) { S.prep--; return true; } msg(IMG_LOST, true, 9000); return false; }
     Promise.resolve(S.imgN == null ? refreshImgCount() : S.imgN).then(function (n) {
       var ck = M.canAddBookImg(n || 0);
-      if (!ck.ok) { msg(ck.msg, true); return; }
+      if (!ck.ok) { if (done()) msg(ck.msg, true); return; }
       msg('Image en préparation…', false, 0);
-      return LI.prepare(file).then(function (r) { msg(''); placeImg(id, r); }, function (e) { msg(e && e.message ? e.message : 'Image refusée.', true, 9000); });
+      return LI.prepare(file).then(function (r) { if (!done()) return; msg(''); placeImg(id, r); }, function (e) { if (done()) msg(e && e.message ? e.message : 'Image refusée.', true, 9000); });
     });
   }
   function placeImg(id, r) {
     var p = S.pages[id], a, pos, e, ck, snap;
-    if (!p) return;
+    if (!p || !canStore()) return;
     a = M.imgName(r.ext); pos = M.placeImg(r.w, r.h, M.LIM.ar);
     e = { id: M.newId(), t: 'img', a: a, x: pos.x, y: pos.y, w: pos.w, r: pos.r };
     ck = M.canAdd(p, e);
@@ -557,15 +586,17 @@
   }
   /* Envoi d'une image : la page ne la cite qu'APRÈS (serialize) ; refus définitif = image retirée de la page ; réseau = réessai, image gardée ici. */
   function uploadImg(a) {
-    var pd = S.pend[a], api = imgApi();
-    if (!pd || pd.busy || !pd.blob || !api || S.off) return Promise.resolve();
+    var pd = S.pend[a], api = imgApi(), ep = S.epoch;
+    if (!pd || pd.busy || !pd.blob || !api || S.off || S.yielding || !canStore()) return Promise.resolve();
     pd.busy = 1;
     return Promise.resolve(api.upload(a, pd.blob)).then(function (r) {
+      if (ep !== S.epoch) return;
       pd.busy = 0; delete S.pend[a]; if (S.st) S.st.delBlob(a);
       if (!r || !r.exists) S.imgN = (S.imgN || 0) + 1;
       if (pageHas(pd.page, a)) mark('p:' + pd.page); else rmImgs([a]);
       afterWrite();
     }, function (e) {
+      if (ep !== S.epoch) return;
       pd.busy = 0;
       if (e && (e.code === 'invalid_argument' || e.code === 'resource_exhausted')) { imgRefused(a, e); return; }
       pd.tries++; S.net = 'down'; persistNow(); refreshSave();
@@ -588,13 +619,13 @@
   function rmImgs(list) {
     var api = imgApi(), l = [], i;
     for (i = 0; i < list.length; i++) if (!S.pend[list[i]] && l.indexOf(list[i]) < 0) l.push(list[i]);
-    if (!api || !l.length) return Promise.resolve();
+    if (!api || !l.length || !canStore()) return Promise.resolve();
     return Promise.resolve(api.remove(l)).then(function () { S.imgN = Math.max(0, (S.imgN || l.length) - l.length); }, function () { S.rmq = S.rmq.concat(l); persistNow(); clearTimeout(S.rmT); S.rmT = setTimeout(retryRm, 30000); });
   }
-  function retryRm() { var l = S.rmq; S.rmq = []; if (l.length) rmImgs(l).then(function () { persistNow(); }); }
+  function retryRm() { if (!canStore()) return; var l = S.rmq; S.rmq = []; if (l.length) rmImgs(l).then(function () { persistNow(); }); }
   function leavePage(id) {
     var p = S.pages[id], gone, key = 'p:' + id;
-    if (!p || !imgApi()) return Promise.resolve();
+    if (!p || !imgApi() || !canStore()) return Promise.resolve();
     gone = M.orphans(S.seen[id] || [], p.els).filter(function (a) { return !S.pend[a]; });
     if (!gone.length) return Promise.resolve();
     return send(key).then(function () {
@@ -606,7 +637,7 @@
   function pageImgs(id) { var p = S.pages[id]; return M.imgRefs(p ? p.els : []).concat(S.seen[id] || []); }
   function sizeSel(f) {
     var e = S.sel ? findEl(S.sel) : null, snap, cx, cy, nw, ar = M.LIM.ar;
-    if (!e || e.t !== 'img') return;
+    if (!e || e.t !== 'img' || !canEdit()) return;
     snap = clone(curEls()); cx = e.x + e.w / 2; cy = e.y + e.w * ar / e.r / 2; nw = Math.max(0.05, Math.min(1.5, e.w * f));
     e.w = Math.round(nw * 1000) / 1000; e.x = Math.round((cx - nw / 2) * 1000) / 1000; e.y = Math.round((cy - nw * ar / e.r / 2) * 1000) / 1000;
     pushHist(snap); changed();
@@ -627,7 +658,7 @@
   }
   function paintLive(g, C, V) {
     var e = S.sel ? findEl(S.sel) : null;
-    if (e && S.editing !== e.id) D.drawSelection(g, D.elBox(e, V.ar, BM), V.ar, C, S.theme);
+    if (e && S.editing !== e.id) geste(e.id).forEach(function (m) { D.drawSelection(g, D.elBox(m, V.ar, BM), V.ar, C, S.theme); });
     if (S.gest && S.gest.live) S.gest.live(g, C, V);
   }
   function redraw(all) { if (S.V) S.V.redraw(all !== false); }
@@ -667,6 +698,8 @@
     top.appendChild(mk('p', 'lvSave', 'lv-save', '', { role: 'status', 'aria-live': 'polite' }));
     ov.appendChild(top);
     ov.appendChild(mk('p', 'lvNotice', 'lv-notice', 'Le MJ peut lire ton livre.'));
+    t = mk('div', 'lvRO', 'lv-ro', '', { role: 'status' }); t.hidden = true;
+    t.appendChild(mk('p', 'lvROT', '', '')); t.appendChild(btn('lvTake', 'go', 'Écrire ici')); t.appendChild(mk('p', 'lvROInfo', 'lv-roinfo', '')); ov.appendChild(t);
     ov.appendChild(mk('p', 'lvMsg', 'lv-msg', '', { role: 'status', 'aria-live': 'polite' }));
     ov.appendChild(mk('div', 'lvOff', 'lv-off', '', { role: 'alert' })); $x(ov, 'lvOff').hidden = true;
     t = mk('div', 'lvConf', 'lv-conf', '', { role: 'alert' }); t.hidden = true; t.appendChild(mk('p', 'lvConfT', '', ''));
@@ -726,7 +759,7 @@
     var v = mk('div', 'lvIndexView', 'lv-view lv-index'), c, a, i, b, g;
     v.hidden = true;
     c = mk('div', 'lvCover', 'lv-cover'); c.appendChild(mk('h2', 'lvCoverT', '', '')); c.appendChild(mk('p', 'lvCoverN', '', '')); v.appendChild(c);
-    a = mk('section', '', 'lv-card', '', { 'aria-label': 'Titre et couverture' }); a.appendChild(mk('h3', '', '', 'Titre et couverture'));
+    a = mk('section', '', 'lv-card lv-w', '', { 'aria-label': 'Titre et couverture' }); a.appendChild(mk('h3', '', '', 'Titre et couverture'));
     a.appendChild(mk('input', 'lvBookTitle', 'lv-in', '', { type: 'text', maxlength: '60', 'aria-label': 'Titre du livre', placeholder: 'Titre du livre', autocomplete: 'off' }));
     g = mk('div', '', 'lv-grp', '', { role: 'group', 'aria-label': 'Couleur de la couverture' });
     for (i = 0; i < 12; i++) { b = btn('', 'lv-swb', '', { 'data-lv-cvc': String(i), 'aria-label': 'Couverture, couleur ' + (i + 1), 'aria-pressed': 'false' }); b.className = 'lv-swb'; b.appendChild(mk('span', '', 'lv-sw')); b.lastChild.style.background = COVERS[i]; g.appendChild(b); }
@@ -734,7 +767,7 @@
     g = mk('div', '', 'lv-grp', '', { role: 'group', 'aria-label': 'Matière de la couverture' });
     g.appendChild(btn('', '', 'Unie', { 'data-lv-cvm': 'uni', 'aria-pressed': 'false' })); g.appendChild(btn('', '', 'Cuir', { 'data-lv-cvm': 'cuir', 'aria-pressed': 'false' })); g.appendChild(btn('', '', 'Toile', { 'data-lv-cvm': 'toile', 'aria-pressed': 'false' }));
     a.appendChild(g); v.appendChild(a);
-    a = mk('section', '', 'lv-card', '', { 'aria-label': 'Ajouter une page' }); a.appendChild(mk('h3', '', '', 'Ajouter une page')); a.appendChild(mk('p', '', 'lv-lbl', 'Choisis un modèle :'));
+    a = mk('section', '', 'lv-card lv-w', '', { 'aria-label': 'Ajouter une page' }); a.appendChild(mk('h3', '', '', 'Ajouter une page')); a.appendChild(mk('p', '', 'lv-lbl', 'Choisis un modèle :'));
     g = mk('div', '', 'lv-grp', '', { role: 'group', 'aria-label': 'Modèles de page' });
     for (i = 0; i < FONDS.length; i++) g.appendChild(btn('', '', FONDS[i][1], { 'data-lv-new': FONDS[i][0] }));
     a.appendChild(g); v.appendChild(a);
@@ -771,6 +804,7 @@
     forEach(doc.querySelectorAll('#lvOv [data-lv-shape]'), function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-lv-shape') === S.shape ? 'true' : 'false'); });
     $('lvFill').setAttribute('aria-pressed', S.fill ? 'true' : 'false'); $('lvFill').hidden = !(S.shape === 'rect' || S.shape === 'ellipse');
     $('lvUndo').disabled = !(S.hist && S.hist.canUndo()); $('lvRedo').disabled = !(S.hist && S.hist.canRedo());
+    habit('sync', { color: S.color, tool: S.tool });
     var ed = sel ? findEl(S.sel) : null;
     $('lvEditSel').hidden = !(ed && (ed.t === 'bloc' || ed.t === 'text')); $('lvImgSmall').hidden = $('lvImgBig').hidden = !(ed && ed.t === 'img');
     forEach(doc.querySelectorAll('#lvOv [data-lv-fs]'), function (b) { b.setAttribute('aria-pressed', +b.getAttribute('data-lv-fs') === S.fs ? 'true' : 'false'); });
@@ -787,7 +821,7 @@
   }
   function startEdit(id, isNew) {
     var e = findEl(id), ta = $('lvEd');
-    if (!e) return;
+    if (!e || !canEdit()) return;
     if (S.editing) endEdit();
     S.editing = id; S.sel = id; S.editSnap = isNew ? S.editSnap : clone(curEls()); S.editGood = e.tx;
     ta.hidden = false; ta.value = e.tx; ta.maxLength = M.LIM.bloc;
@@ -806,7 +840,7 @@
   }
   function onEdInput() {
     var e = findEl(S.editing), ta = $('lvEd'), p = curPage(), old;
-    if (!e) return;
+    if (!e || !canStore()) return;
     old = e.tx; e.tx = ta.value;
     if (!M.pageFits(p)) { e.tx = old; ta.value = old; msg('La page est trop chargée (200 Ko au plus) : ajoute une nouvelle page.', true); }
     else { S.editGood = e.tx; if (e.tx.length > M.LIM.bloc - 300) msg(e.tx.length + ' / ' + M.LIM.bloc + ' caractères', false, 3000); }
@@ -832,7 +866,8 @@
   function onPenSeen() {
     if (S.penSeen) return;
     S.penSeen = true;
-    if (!S.fingerSet && S.fingerDraws) { S.fingerDraws = false; syncFinger(); msg('Stylet détecté : le doigt déplace la page. Le bouton « Doigt » en haut permet de changer.', false, 6000); }
+    if (S.habit && S.tool !== 'pen' && S.tool !== 'eraser') setTool('pen');   /* le stylet dessine tout de suite */
+    if ((!S.fingerSet || S.habit) && S.fingerDraws) { S.fingerDraws = false; syncFinger(); msg('Stylet détecté : le doigt déplace la page. Le bouton « Doigt » en haut permet de changer.', false, 6000); }
   }
   function toggleFinger() { S.fingerDraws = !S.fingerDraws; S.fingerSet = true; lsSet('tyl-livre-finger', S.fingerDraws ? '1' : '0'); syncFinger(); }
   function syncFit() { var b = $('lvFit'); if (b && S.V) b.hidden = S.V.fitted(); }
@@ -859,32 +894,32 @@
   var TOL = 0.02;
   function toolDown(pt, ev) {
     var p = curPage(), id, e;
-    if (!p) return false;
+    if (!p || !canEdit()) return false;
     if (S.editing) endEdit();
     if (S.tool === 'text') { S.gest = { kind: 'text', x0: pt.x, y0: pt.y, moved: false }; return true; }
-    if (S.tool === 'pen') { S.gest = { kind: 'pen', pts: [[pt.x, pt.y]], live: livePen }; redraw(false); return true; }
+    if (S.tool === 'pen') { S.gest = { kind: 'pen', pts: [[pt.x, pt.y]], prs: (S.habit && ev && ev.pointerType === 'pen') ? [ev.pressure] : null, live: livePen }; redraw(false); return true; }
     if (S.tool === 'eraser') { S.gest = { kind: 'erase', snap: clone(p.els), hit: false, last: pt, live: liveErase }; eraseAt(pt); redraw(false); return true; }
     if (S.tool === 'shape') { S.gest = { kind: 'shape', a: pt, b: pt, live: liveShape }; return true; }
     if (S.tool === 'move') {
       id = D.hit(p.els, pt.x, pt.y, TOL, S.V.ar, BM);
       if (!id) { S.sel = ''; syncOpts(); redraw(false); return false; }
       var was = S.sel === id; e = findEl(id); S.sel = id;
-      S.gest = { kind: 'move', id: id, x0: pt.x, y0: pt.y, ex: e.x, ey: e.y, snap: clone(p.els), moved: false, was: was };
+      S.gest = { kind: 'move', id: id, x0: pt.x, y0: pt.y, de: geste(id).map(function (m) { return [m, m.x, m.y]; }), snap: clone(p.els), moved: false, was: was };
       syncOpts(); redraw(false); return true;
     }
     return false;
   }
-  function toolMove(pt) {
+  function toolMove(pt, ev) {
     var g = S.gest, e;
     if (!g) return;
     if (g.kind === 'text') { if (Math.abs(pt.x - g.x0) + Math.abs(pt.y - g.y0) > 0.03) g.moved = true; return; }
-    if (g.kind === 'pen') { var l = g.pts[g.pts.length - 1]; if (Math.abs(pt.x - l[0]) + Math.abs(pt.y - l[1]) * S.V.ar >= 0.0015 && g.pts.length < 6000) { g.pts.push([pt.x, pt.y]); redraw(false); } return; }
+    if (g.kind === 'pen') { var l = g.pts[g.pts.length - 1]; if (Math.abs(pt.x - l[0]) + Math.abs(pt.y - l[1]) * S.V.ar >= 0.0015 && g.pts.length < 6000) { g.pts.push([pt.x, pt.y]); if (g.prs) g.prs.push(ev ? ev.pressure : 0.5); redraw(false); } return; }
     if (g.kind === 'erase') { g.last = pt; eraseAt(pt); redraw(false); return; }
     if (g.kind === 'shape') { g.b = pt; redraw(false); return; }
     if (g.kind === 'move') {
       e = findEl(g.id); if (!e) return;
       if (!g.moved && Math.abs(pt.x - g.x0) + Math.abs(pt.y - g.y0) < 0.006) return;
-      g.moved = true; e.x = Math.max(-0.5, Math.min(1.5, g.ex + pt.x - g.x0)); e.y = Math.max(-0.5, Math.min(1.5, g.ey + pt.y - g.y0));
+      g.moved = true; g.de.forEach(function (d) { d[0].x = borne(d[1] + pt.x - g.x0); d[0].y = borne(d[2] + pt.y - g.y0); });
       redraw(true);
     }
   }
@@ -892,7 +927,7 @@
     var g = S.gest, e, p = curPage(), id;
     S.gest = null;
     if (!g) return;
-    if (g.kind === 'pen') { g.pts.push([pt.x, pt.y]); addStroke(g.pts); redraw(false); return; }
+    if (g.kind === 'pen') { g.pts.push([pt.x, pt.y]); if (g.prs) g.prs.push(g.prs[g.prs.length - 1]); addStroke(g.pts, g.prs); redraw(false); return; }
     if (g.kind === 'erase') { if (g.hit) { pushHist(g.snap); changed(); } else redraw(false); return; }
     if (g.kind === 'shape') { g.b = pt; addShape(g); redraw(false); return; }
     if (g.kind === 'text') {
@@ -908,28 +943,36 @@
     }
   }
   function toolCancel() {
-    var g = S.gest, e;
+    var g = S.gest;
     S.gest = null;
     if (!g) return;
-    if (g.kind === 'move') { e = findEl(g.id); if (e) { e.x = g.ex; e.y = g.ey; } redraw(true); }
+    if (g.kind === 'move') { g.de.forEach(function (d) { d[0].x = d[1]; d[0].y = d[2]; }); redraw(true); }
     else if (g.kind === 'erase' && g.hit) { curPage().els = g.snap; changed(); }
     else redraw(false);
   }
   /* ----- stylo, gomme, formes ----- */
   function addEl(e) {
-    var p = curPage(), ck = M.canAdd(p, e), snap;
+    var p = curPage(), ck, snap;
+    if (!canEdit()) return false;
+    ck = M.canAdd(p, e);
     if (!ck.ok) { msg(ck.msg, true); return false; }
     snap = clone(p.els); p.els.push(e); pushHist(snap); changed(); return true;
   }
-  function addStroke(pts) {
-    var e = BM.strokeFromPoints(pts, S.color, M.TH[S.th], S.V.ar);
-    addEl(e);
+  /* prs (stylet, nouvelle vue) : la base refuse un champ « pression » ; le geste est découpé en traits d'épaisseurs différentes (livre-modele.js), ajoutés en UNE fois. */
+  function addStroke(pts, prs) {
+    var p = curPage(), l = prs ? M.traitsPression(pts, prs, S.color, M.TH[S.th], S.V.ar, p) : null, snap, i;
+    if (!l) { addEl(BM.strokeFromPoints(pts, S.color, M.TH[S.th], S.V.ar)); return; }
+    if (l.length === 1) { addEl(l[0]); return; }
+    if (!canEdit()) return;
+    snap = clone(p.els);
+    for (i = 0; i < l.length; i++) p.els.push(l[i]);
+    pushHist(snap); changed();
   }
   function erasable(e) { return e.t !== 'img' && e.t !== 'bloc' && e.t !== 'text'; }
   function eraseAt(pt) {
     var p = curPage(), id = D.hit(p.els.filter(erasable), pt.x, pt.y, 0.025, S.V.ar, BM), i;   /* la gomme n'efface ni les textes ni les images (Déplacer, puis Supprimer) */
     if (!id) return;
-    for (i = 0; i < p.els.length; i++) if (p.els[i].id === id) { p.els.splice(i, 1); break; }
+    for (i = p.els.length - 1; i >= 0; i--) if (M.memeGeste(p.els[i].id, id)) p.els.splice(i, 1);
     S.gest.hit = true; mark('p:' + S.cur); updateAlt(); redraw(true);
   }
   function shapeOf(g) {
@@ -947,6 +990,7 @@
   function livePen(g, C, V) {
     var pts = S.gest.pts, i, k = 1 / V.ar;
     if (!pts.length) return;
+    if (S.gest.prs && pts.length > 1) { D.drawEls(g, M.traitsPression(pts, S.gest.prs, S.color, M.TH[S.th], V.ar, null), V.ar, C, S.theme, ''); return; }
     g.strokeStyle = colorCss(S.color); g.lineWidth = M.TH[S.th]; g.lineJoin = 'round'; g.lineCap = 'round';
     g.beginPath(); g.moveTo(pts[0][0], pts[0][1] * k);
     for (i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1] * k);
@@ -964,7 +1008,7 @@
   }
   function undoRedo(redo) {
     var p = curPage(), prev;
-    if (!p || !S.hist) return;
+    if (!p || !S.hist || !canEdit()) return;
     if (S.editing) endEdit();
     prev = redo ? S.hist.redo(clone(p.els)) : S.hist.undo(clone(p.els));
     if (!prev) return;
@@ -974,24 +1018,27 @@
   function setColor(c) {
     var e = S.editing ? findEl(S.editing) : (S.sel ? findEl(S.sel) : null);
     S.color = c;
-    if (e && e.t === 'bloc') { var snap = clone(curEls()); e.c = c; if (!S.editing) pushHist(snap); changed(); posEditor(); }
+    if (e && e.t === 'bloc' && canEdit()) { var snap = clone(curEls()); e.c = c; if (!S.editing) pushHist(snap); changed(); posEditor(); }
     syncOpts();
   }
   function newTextButton() {
+    if (!canEdit()) return;
     var e = newBloc(0.2, 0.15 + 0.07 * (curEls().length % 8)), p = curPage();
     if (!e) return;
     S.editSnap = clone(p.els); p.els.push(e); startEdit(e.id, true);
   }
   function deleteSel() {
     var p = curPage(), i, snap;
-    if (!S.sel || !p) return;
+    if (!S.sel || !p || !canEdit()) return;
     snap = clone(p.els);
-    for (i = 0; i < p.els.length; i++) if (p.els[i].id === S.sel) { p.els.splice(i, 1); pushHist(snap); S.sel = ''; changed(); return; }
+    if (!findEl(S.sel)) return;
+    for (i = p.els.length - 1; i >= 0; i--) if (M.memeGeste(p.els[i].id, S.sel)) p.els.splice(i, 1);
+    pushHist(snap); S.sel = ''; changed();
   }
   function moveSel(dx, dy) {
     var e = S.sel ? findEl(S.sel) : null, snap;
-    if (!e) return;
-    snap = clone(curEls()); e.x = Math.max(-0.5, Math.min(1.5, e.x + dx)); e.y = Math.max(-0.5, Math.min(1.5, e.y + dy)); pushHist(snap); changed();
+    if (!e || !canEdit()) return;
+    snap = clone(curEls()); geste(e.id).forEach(function (m) { m.x = borne(m.x + dx); m.y = borne(m.y + dy); }); pushHist(snap); changed();
   }
   function onStageKey(ev) {
     var k = ev.key, step = ev.shiftKey ? 0.05 : 0.01, e;
@@ -1010,11 +1057,11 @@
   }
 
   /* ---------- affichage du livre ---------- */
-  function readTheme() { S.theme = S.V ? S.V.themeColors() : null; }
+  function readTheme() { S.theme = S.V ? S.V.themeColors() : null; if (S.theme) habit('theme', S.theme); }
   function mountView() {
     var st = $('lvStage');
     if (S.V) return;
-    S.V = VW.create({ stage: st, cv: $('lvCv'), lv: $('lvLv'), ar: M.LIM.ar, pad: 10, paint: paintPage, live: paintLive,
+    S.V = VW.create({ stage: st, cv: $('lvCv'), lv: $('lvLv'), ar: M.LIM.ar, pad: S.habit ? 18 : 10, paint: paintPage, live: paintLive,
       tool: { down: toolDown, move: toolMove, up: toolUp, cancel: toolCancel }, touchDraws: function () { return S.fingerDraws; }, onPen: onPenSeen, onView: function () { posEditor(); syncFit(); comPins(); } });
     readTheme(); S.V.layout(); S.V.fit();
   }
@@ -1023,6 +1070,7 @@
     mountView();
     showPageView();
     comStart();
+    habit('pret');
   }
 
 
@@ -1047,7 +1095,7 @@
     S.hist = BM.makeHistory(M.LIM.undo); S.sel = ''; pruneImgs();
     S.V.layout(); S.V.fit(); S.V.redraw(true);
     setTool(S.tool); updateAlt(); syncNav(); refreshSave(); showConf();
-    if (S.uid && S.cur && !S.noCache) lsSet('tyl-livre-last-' + S.uid, S.cur);
+    if (S.uid && S.cur && !S.noCache && canStore()) lsSet('tyl-livre-last-' + S.uid, S.cur);
     $('lvOv').setAttribute('data-ready', '1');
     comRender();
     if (!p) msg('Page introuvable.', true);
@@ -1064,13 +1112,16 @@
   function onPageTitle() {
     var p = curPage(), v = M.cleanTitleLive($('lvPageTitle').value, M.LIM.titre), s;
     if (!p) return;
+    if (!canEdit()) { $('lvPageTitle').value = p.titre; return; }
     if ($('lvPageTitle').value !== v) $('lvPageTitle').value = v;   /* caractères invisibles / d'inversion retirés à la saisie */
     s = M.setPageTitle(S.som, S.cur, v, now());
     if (!s) { msg('Le sommaire est trop chargé : raccourcis les titres.', true); return; }
     p.titre = v; S.som = s; mark('p:' + S.cur); mark('som');
   }
   function newPageAdd(fond) {
-    var ck = M.canAddPage(S.som), id, s, t = now();
+    var ck, id, s, t = now();
+    if (!canEdit()) return;
+    ck = M.canAddPage(S.som);
     if (!ck.ok) { msg(ck.msg, true); return; }
     id = M.newId(); s = M.addPage(S.som, id, t);
     if (!s) { msg('Le sommaire est trop chargé : raccourcis les titres de page.', true); return; }
@@ -1108,6 +1159,7 @@
       b = btn('', 'lv-del bad', '🗑', { 'aria-label': 'Supprimer la page ' + (i + 1), title: one ? 'La dernière page ne se supprime pas' : 'Supprimer' }); b.disabled = one; li.appendChild(b);
       ol.appendChild(li);
     }
+    habit('sommaire');
     if (focus) { var f = ol.querySelector('li[data-id="' + focus.id + '"] ' + focus.sel); if (f && !f.disabled) f.focus(); else { f = ol.querySelector('li[data-id="' + focus.id + '"] .lv-go'); if (f) f.focus(); } }
   }
   function onListClick(ev) {
@@ -1116,6 +1168,7 @@
     if (!b || b === $('lvList')) return;
     li = b.parentNode; id = li.getAttribute('data-id');
     if (b.className.indexOf('lv-go') >= 0) { goPage(id); return; }
+    if (!canEdit()) return;
     if (b.className.indexOf('lv-up') >= 0 || b.className.indexOf('lv-down') >= 0) {
       s = M.movePage(S.som, id, b.className.indexOf('lv-up') >= 0 ? -1 : 1);
       if (s) { S.som = s; mark('som'); renderIndex({ id: id, sel: b.className.indexOf('lv-up') >= 0 ? '.lv-up' : '.lv-down' }); }
@@ -1140,7 +1193,7 @@
   }
   function deletePage(id) {
     var i = M.indexOf(S.som, id), next, key = 'p:' + id, refs;
-    if (i < 0 || S.som.ordre.length <= 1) return;
+    if (i < 0 || S.som.ordre.length <= 1 || !canEdit()) return;
     next = S.som.ordre[i + 1] ? S.som.ordre[i + 1].id : S.som.ordre[i - 1].id;
     refs = S.pages[id] ? Promise.resolve(pageImgs(id)) : (imgApi() ? readRefs(id).then(null, function () { return null; }) : Promise.resolve([]));
     Object.keys(S.pend).forEach(function (a) { if (S.pend[a].page === id) dropPend(a); });
@@ -1154,24 +1207,28 @@
   /* Supprimer une page : le sommaire d'abord (il ne la cite plus), puis son document, puis ses images. L'entrée reste dans la file locale jusqu'au bout.
      Hors ligne : nouvelle tentative à espacement progressif (5 s, 10 s, 20 s… 1 min), jamais toutes les 5 s. */
   function runDel(id) {
-    var key = 'p:' + id;
+    var key = 'p:' + id, ep = S.epoch;
+    if (!canStore()) return;
     send('som').then(function () {
+      if (ep !== S.epoch) return;
       if (S.dirty.som || S.busy.som || S.conf.som) { var n = S.delTry[id] = (S.delTry[id] || 0) + 1; setTimeout(function () { if (Object.prototype.hasOwnProperty.call(S.dels, id)) runDel(id); }, M.delDelay(n - 1)); return; }
       S.delTry[id] = 0;
       waitIdle(key, function () { purge(id, 0); });
     });
   }
   function purge(id, n) {
-    var known;
-    if (!S.svc || S.off || !Object.prototype.hasOwnProperty.call(S.dels, id)) return;
+    var known, ep = S.epoch;
+    if (!S.svc || S.off || !canStore() || !Object.prototype.hasOwnProperty.call(S.dels, id)) return;
     known = S.dels[id] !== null;
     (known ? Promise.resolve(S.dels[id]) : readRefs(id)).then(function (refs) {
+      if (ep !== S.epoch || !canStore()) return;
       S.dels[id] = refs;
       return Promise.resolve(S.svc.db.doc(pagePath(id))['delete']()).then(function () { var r = S.dels[id] || []; delete S.dels[id]; persistNow(); return rmImgs(r); });
     }).then(null, function () { if (n < 3) setTimeout(function () { purge(id, n + 1); }, M.delDelay(n)); });
   }
   function onBookTitle() {
     var raw = $('lvBookTitle').value, v = M.cleanTitleLive(raw, M.LIM.titreLivre);
+    if (!canEdit()) { if (S.som) $('lvBookTitle').value = S.som.titre; return; }
     if (v !== raw) $('lvBookTitle').value = v;
     S.som = M.setBookTitle(S.som, v); mark('som'); renderCover();
   }
@@ -1207,11 +1264,10 @@
   /* ---------- ouverture, fermeture ---------- */
   function onResize() { if (!S.open) return; syncVV(); if (S.V && !S.V.busy()) { S.V.layout(); if (S.V.view.z === 1) S.V.fit(); else S.V.commit(); posEditor(); ensureEditorVisible(); syncFit(); } }
   function onTheme() { if (!S.open || !S.V) return; readTheme(); S.V.redraw(true); }
-  function onVisible() { persistNow(); flushAll(); if (doc.visibilityState !== 'hidden') comRefresh(); }
-  function onPageHide() { persistNow(); flushAll(); }
+  function onVisible() { persistNow(); flushAll(); if (doc.visibilityState !== 'hidden') { follow(); comRefresh(); } }
   function onOnline() { S.net = 'ok'; flushAll(); retryRm(); refreshSave(); comRefresh(); }
   function onOffline() { refreshSave(); }
-  function onSessionBack() { S.noCache = false; S.auth = false; S.net = 'ok'; flushAll(); refreshSave(); }
+  function onSessionBack() { S.noCache = false; S.auth = false; S.net = 'ok'; if (LK && !LK.holds()) LK.wait(); flushAll(); refreshSave(); }
   function onPop() { if (!S.pushed) return; S.pushed = false; close(false); }
   function onDocKey(ev) {
     var ov = $('lvOv'), f, first, last, i;
@@ -1229,7 +1285,9 @@
     var ov;
     if (S.open || !enabled()) return;
     build();
+    S.habit = root.tylLivreHabit && root.tylLivreHabit.actif() ? root.tylLivreHabit : null; S.want = '';
     ov = $('lvOv'); S.opener = opener || doc.activeElement;
+    habit('monte', ov);
     try { var mn = $('pvMenu'); if (mn) mn.open = false; } catch (e) { /* ignoré */ }
     var fg = lsGet('tyl-livre-finger'); S.fingerSet = fg === '0' || fg === '1'; S.fingerDraws = fg !== '0'; S.penSeen = false; syncFinger();
     ov.hidden = false; S.open = true; ov.setAttribute('data-ready', '0'); doc.documentElement.className += ' lv-lock';
@@ -1237,15 +1295,33 @@
     if (root.history && root.history.pushState) { try { root.history.pushState({ tylLivre: 1 }, ''); S.pushed = true; } catch (e2) { S.pushed = false; } }
     root.addEventListener('keydown', onDocKey, true); root.addEventListener('popstate', onPop); root.addEventListener('resize', onResize); doc.addEventListener('paste', onPaste, true);
     try { var v0 = vv(); if (v0 && v0.addEventListener) { v0.addEventListener('resize', onResize); v0.addEventListener('scroll', onResize); } } catch (e5) { /* ignoré */ }
-    doc.addEventListener('visibilitychange', onVisible); root.addEventListener('pagehide', onPageHide); root.addEventListener('online', onOnline); root.addEventListener('offline', onOffline); root.addEventListener('tyl-session-back', onSessionBack);
+    doc.addEventListener('visibilitychange', onVisible); root.addEventListener('online', onOnline); root.addEventListener('offline', onOffline); root.addEventListener('tyl-session-back', onSessionBack);
     try { if (root.matchMedia) { S.mq = root.matchMedia('(prefers-color-scheme: dark)'); if (S.mq.addEventListener) S.mq.addEventListener('change', onTheme); } } catch (e3) { S.mq = null; }
     try { if (root.MutationObserver) { S.mo = new root.MutationObserver(onTheme); S.mo.observe(doc.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class'] }); } } catch (e4) { S.mo = null; }
     $('lvClose').focus();
+    $('lvRO').hidden = true; ov.setAttribute('data-ro', '0');
     load(startLoad);
   }
-  /* À chaque ouverture : on envoie ce qui attend, puis on relit le livre (autre appareil) ; si l'envoi échoue encore, on garde la version locale. */
+  /* À chaque ouverture : d'abord le verrou (un autre onglet écrit peut-être), puis le livre. */
   function startLoad() {
+    var g = S.gen;
     S.off = false;
+    services().then(function (svc) {
+      if (g !== S.gen || !S.open) return;
+      if (!svc) { loadBook(); return; }
+      ensureLock(svc.uid);
+      if (canStore()) { syncRO(); continueLoad(); return; }   /* livre fermé avec des envois en attente : on les a gardés */
+      resetBook(); g = S.gen;
+      LK.acquire(function (ok) {
+        if (g !== S.gen || !S.open) { if (ok && !S.open) LK.release(); return; }
+        S.mine = ok; S.checking = false;
+        if (!ok) { LK.send({ t: 'probe' }); LK.wait(); }
+        syncRO(); continueLoad();
+      }, function () { if (g === S.gen && S.open) { S.checking = true; msg(''); syncRO(); } });
+    }, function () { if (g === S.gen && S.open) loadBook(); });
+  }
+  /* On envoie ce qui attend, puis on relit le livre (autre appareil) ; si l'envoi échoue encore, on garde la version locale. */
+  function continueLoad() {
     flushAll().then(function () {
       if (anyPending() && S.som && S.pages[S.cur]) { S.ready = true; showBook(); return; }
       S.pages = {}; S.som = null; S.touched = {}; S.chg = {}; S.cur = '';
@@ -1255,11 +1331,18 @@
   function load(cb) {
     if (M && D && VW && LI && FL && root.tylBoardDraw) { cb(); return; }
     msg('Ouverture du livre…', false, 0);
+    modules(function (ok) {
+      if (!ok) { showOff('Livre indisponible', 'Le livre n\'a pas pu se charger (réseau). Ferme cet écran et réessaie.', false); return; }
+      msg(''); cb();
+    });
+  }
+  function modules(cb) {
+    if (M && D && VW && LI && FL && root.tylBoardDraw) { cb(true); return; }
     /* tableau-modele.js est chargé par la page : on ne le recharge pas (sauf s'il manquait) */
     (root.tylBoardModel && root.tylBoardModel.need ? root.tylBoardModel.need : needFallback)(root.tylBoardModel ? NEED : ['tableau-modele.js'].concat(NEED), function (err) {
       BM = root.tylBoardModel; M = root.tylLivreModel; D = root.tylLivreDraw; VW = root.tylBoardView; LI = root.tylLivreImg; FL = root.tylLivreFile;
-      if (err || !BM || !M || !D || !VW || !LI || !FL) { showOff('Livre indisponible', 'Le livre n\'a pas pu se charger (réseau). Ferme cet écran et réessaie.', false); return; }
-      D.setImgSource(imgGet); msg(''); cb();
+      if (err || !BM || !M || !D || !VW || !LI || !FL) { cb(false); return; }
+      D.setImgSource(imgGet); cb(true);
     });
   }
   function needFallback(list, cb) {
@@ -1279,28 +1362,189 @@
     if (S.cur && S.som) touchSom(S.cur, true);
     comStop();
     persistNow(); flushAll(); leavePage(S.cur);
-    S.open = false; S.gen++; ov.hidden = true; doc.documentElement.className = doc.documentElement.className.replace(/\s*\blv-lock\b/g, '');
+    S.open = false; S.gen++; ov.hidden = true; stopTake(); doc.documentElement.className = doc.documentElement.className.replace(/\s*\blv-lock\b/g, '');
     root.removeEventListener('keydown', onDocKey, true); root.removeEventListener('popstate', onPop); root.removeEventListener('resize', onResize); doc.removeEventListener('paste', onPaste, true);
     try { var v1 = vv(); if (v1 && v1.removeEventListener) { v1.removeEventListener('resize', onResize); v1.removeEventListener('scroll', onResize); } } catch (e6) { /* ignoré */ }
     try { ov.style.height = ''; ov.style.top = ''; ov.setAttribute('data-kb', '0'); } catch (e7) { /* ignoré */ }
-    doc.removeEventListener('visibilitychange', onVisible); root.removeEventListener('pagehide', onPageHide); root.removeEventListener('online', onOnline); root.removeEventListener('offline', onOffline); root.removeEventListener('tyl-session-back', onSessionBack);
+    doc.removeEventListener('visibilitychange', onVisible); root.removeEventListener('online', onOnline); root.removeEventListener('offline', onOffline); root.removeEventListener('tyl-session-back', onSessionBack);
     try { if (S.mq && S.mq.removeEventListener) S.mq.removeEventListener('change', onTheme); } catch (e) { /* ignoré */ }
     try { if (S.mo) S.mo.disconnect(); } catch (e2) { /* ignoré */ }
     S.mq = null; S.mo = null;
     if (S.V) { S.V.destroy(); S.V = null; }
+    habit('demonte', ov);
     S.hist = null; Object.keys(S.imgs).forEach(dropImgCache);
     if (S.pushed && viaUi) { S.pushed = false; try { if (root.history.state && root.history.state.tylLivre) root.history.back(); } catch (e3) { /* ignoré */ } }
+    if (LK) { LK.stopWait(); if (LK.holds()) { if (hasWork()) LK.send({ t: 'closed' }); else releaseSoon(); } }
     /* le bouton « Mon livre » est dans le menu ☰ (fermé à l'ouverture, donc non focalisable) : le focus revient au bouton ☰ du menu */
     try { var dt = o && o.closest ? o.closest('details') : null, sm = dt && !dt.open ? dt.querySelector('summary') : null; if (sm) sm.focus(); else if (o && o.focus && !o.hidden) o.focus(); } catch (e4) { /* ignoré */ }
+    habit('ferme'); S.habit = null;
   }
+
+  /* ---------- un seul onglet écrit : lecture seule, « Écrire ici », cession ---------- */
+  var ACK_MS = 3000, DONE_MS = 8000, FRESH_MS = 2500, DRAIN_MS = 2500, PREP_MS = 30000;
+  var TAKE_NO_ANSWER = 'L\'autre onglet ne répond pas (il est peut-être en pause). Retourne sur cet onglet ou ferme-le, puis réessaie. Rien n\'est perdu.';
+  var TAKE_UNSAFE = 'L\'autre onglet n\'a pas pu tout garder sur cet appareil : retourne dessus et attends « Enregistré ». Rien n\'est perdu.';
+  function ensureLock(uid) {
+    if (LK && LK.uid === uid) return;
+    if (LK) { LK.destroy(); LK = null; resetBook(); }
+    LK = FL.lock(uid, { granted: promote, lost: demote, losing: losing, message: onPeer, queue: followSoon });
+  }
+  function unsavedImg() { var a; for (a in S.pend) if (Object.prototype.hasOwnProperty.call(S.pend, a) && S.pend[a].saved === false) return true; return false; }
+  /* Reste-t-il quelque chose qu'un livre FERMÉ doit encore envoyer (les minuteries de cet onglet s'en chargent) ? */
+  function hasWork() {
+    var k;
+    for (k in S.dirty) if (Object.prototype.hasOwnProperty.call(S.dirty, k) && S.dirty[k] && !S.conf[k] && !S.refused[k]) return true;
+    for (k in S.busy) if (S.busy[k]) return true;
+    return hasKeys(S.pend) || Object.keys(S.dels).length > 0;
+  }
+  function releaseSoon() { setTimeout(function () { if (!S.open && LK && LK.holds() && !hasWork()) { S.mine = false; LK.release(); } }, 200); }
+  function clearTimers() { var k; for (k in S.tm) clearTimeout(S.tm[k]); S.tm = {}; clearTimeout(S.persistT); S.persistT = 0; clearTimeout(S.rmT); }
+  /* Trait, forme, gommage ou déplacement en cours : on le termine comme si le doigt se levait (rien n'est jeté). */
+  function commitGesture() {
+    var g = S.gest, l;
+    if (!g) return;
+    if (g.kind === 'text' || (g.kind === 'move' && !g.moved)) { S.gest = null; redraw(false); return; }
+    l = g.kind === 'pen' ? g.pts[g.pts.length - 1] : null;
+    toolUp(l ? { x: l[0], y: l[1] } : (g.b || g.last || { x: 0, y: 0 }));
+  }
+  /* La main va nous être retirée : ce qui a été fait ici est d'abord gardé sur l'appareil. */
+  function losing() { if (!canStore()) return; if (S.open) { commitGesture(); if (S.editing) endEdit(); } persistNow(); }
+  function hideEditor() { var ta = $('lvEd'); S.editing = ''; S.editSnap = null; S.sel = ''; S.gest = null; if (ta) ta.hidden = true; }
+  /* Tout ce qui est en mémoire est oublié : ce qui fait foi est la file locale et le serveur, relus ensuite. */
+  function resetBook() {
+    S.epoch++; S.gen++; clearTimers(); hideEditor();
+    Object.keys(S.imgs).forEach(dropImgCache);
+    S.ready = false; S.som = null; S.pages = {}; S.cur = ''; S.dirty = {}; S.busy = {}; S.again = {}; S.first = {}; S.tries = {}; S.touched = {}; S.removed = {}; S.chg = {}; S.pend = {}; S.bad = {}; S.seen = {}; S.imgN = null;
+    S.rmq = []; S.srv = {}; S.tryM = {}; S.ver = {}; S.cas = {}; S.delTry = {}; S.conf = {}; S.refused = {}; S.dels = {}; S.somSig = ''; S.q = null; S.st = null; S.qLoaded = false; S.qApplied = false; S.qOk = true; S.qFull = false; S.prep = 0; S.yielding = false; S.mine = false; S.checking = false;
+  }
+  function syncRO() {
+    var ov = $('lvOv'), ro = readOnly(), was;
+    if (!ov) return;
+    was = ov.getAttribute('data-ro') === '1';
+    ov.setAttribute('data-ro', ro ? '1' : '0');
+    $('lvRO').hidden = !ro; $('lvPageTitle').readOnly = ro; $('lvBookTitle').readOnly = ro; $('lvTake').hidden = S.yielding || S.checking;
+    $('lvROT').textContent = S.checking ? 'Vérification que ton livre n\'est pas déjà ouvert ailleurs…' : 'Ton livre est déjà ouvert ailleurs : ici, tu peux seulement le lire.';
+    if (!ro) { $('lvROInfo').textContent = ''; $('lvTake').disabled = false; }
+    showConf(); refreshSave();
+    if (was !== ro && S.V) onResize();
+  }
+  function stopTake() { clearTimeout(S.takeT); S.takeT = 0; var b = $('lvTake'), i = $('lvROInfo'); if (b) b.disabled = false; if (i) i.textContent = ''; }
+  function takeFailed(txt) { stopTake(); $('lvROInfo').textContent = txt; }
+  /* « Écrire ici » : on DEMANDE ; l'onglet qui a la main enregistre, puis cède. Sans réponse, on ne prend rien. */
+  function take() {
+    if (!LK || LK.holds() || !S.open) return;
+    $('lvTake').disabled = true; $('lvROInfo').textContent = 'Demande à l\'autre onglet…';
+    clearTimeout(S.takeT); S.takeT = setTimeout(function () { takeFailed(TAKE_NO_ANSWER); }, ACK_MS + 5000);
+    var lk = LK;
+    lk.acquire(function (ok) {   /* personne ne le tient (onglet fermé) : pris sans rien demander */
+      if (LK !== lk) return;
+      if (ok) { if (!S.open) { lk.release(); return; } lk.stopWait(); promote(); return; }
+      if (!S.open || !S.takeT) return;
+      lk.send({ t: 'take' });
+      clearTimeout(S.takeT); S.takeT = setTimeout(function () { takeFailed(TAKE_NO_ANSWER); }, ACK_MS);
+    });
+  }
+  function onPeer(m) {
+    if (!LK) return;
+    if (m.t === 'take' || (m.t === 'probe' && !S.open)) {
+      if (!S.yielding && LK.holds() && now() - m.ts < FRESH_MS) { LK.send({ t: 'ack', to: m.from }); yieldTo(m.from); }   /* demande périmée (onglet gelé puis repris) : ignorée */
+      return;
+    }
+    if (m.t === 'closed') { if (S.open && !LK.holds()) take(); return; }
+    if (!m.to || !S.takeT) return;
+    if (m.t === 'ack') { clearTimeout(S.takeT); $('lvROInfo').textContent = 'L\'autre onglet enregistre…'; S.takeT = setTimeout(function () { takeFailed(TAKE_NO_ANSWER); }, DONE_MS); }
+    else if (m.t === 'no') takeFailed(TAKE_UNSAFE);
+    else if (m.t === 'done') setTimeout(function () { if (S.open && !LK.holds()) LK.steal(promote); }, 250);   /* un troisième onglet en attente a pu être servi avant nous */
+  }
+  /* Céder : plus de saisie, on finit ce qui est en vol (au plus DRAIN_MS), on écrit la file, et seulement alors on lâche. */
+  function yieldTo(who) {
+    var t0 = now(), ep = S.epoch;
+    var beatAt = t0;
+    if (S.open) { commitGesture(); if (S.editing) endEdit(); hideConfirm(); }
+    S.yielding = true;
+    if (S.open) syncRO();
+    (function drain() {
+      var k, a, sending = false, image = S.prep > 0;
+      if (ep !== S.epoch) return;
+      for (k in S.busy) if (S.busy[k]) sending = true;
+      for (a in S.pend) if (Object.prototype.hasOwnProperty.call(S.pend, a) && S.pend[a].saved === null) image = true;
+      /* une image en préparation est toujours attendue ; au-delà de PREP_MS on garde la main */
+      if (image && now() - t0 >= PREP_MS) { S.yielding = false; LK.send({ t: 'no', to: who }); syncRO(); flushAll(); return; }
+      if (image || (sending && now() - t0 < DRAIN_MS)) {
+        if (now() - beatAt > 1000) { beatAt = now(); LK.send({ t: 'ack', to: who }); }   /* « toujours là » : l'autre continue d'attendre */
+        setTimeout(drain, 50); return;
+      }
+      persistNow();
+      if ((!S.qOk && anyPending()) || unsavedImg()) { S.yielding = false; LK.send({ t: 'no', to: who }); syncRO(); flushAll(); return; }
+      LK.release(); demote(); LK.send({ t: 'done', to: who });
+    })();
+  }
+  /* La main est partie : on garde l'affichage, on n'écrit plus rien. */
+  function demote() {
+    S.epoch++; S.yielding = false; S.mine = false; clearTimers();
+    if (!S.open) { resetBook(); return; }
+    hideEditor(); hideConfirm(); syncRO(); if (S.V) { syncOpts(); redraw(true); }
+    setTimeout(function () { if (S.open && LK && !LK.holds()) LK.wait(); }, 1500);   /* laisse passer celui qui a demandé */
+  }
+  /* La main arrive : on relit la file et le livre AVANT d'autoriser l'écriture. */
+  function promote() {
+    var lk = LK;
+    S.checking = false;
+    setTimeout(function () {
+      var want = S.cur;
+      if (LK !== lk || !LK.holds() || S.mine) return;
+      if (!S.open) { LK.release(); return; }
+      stopTake(); resetBook(); S.want = want; S.mine = true;
+      $('lvOv').setAttribute('data-ready', '0'); $('lvOff').hidden = true; S.off = false;
+      syncRO(); loadBook();
+    }, SETTLE_MS);
+  }
+  /* En lecture seule : montrer ce que l'autre onglet garde sur l'appareil (file, dernière page), sans rien réécrire. */
+  function followSoon() { if (!S.followT) S.followT = setTimeout(follow, 200); }
+  function follow() {
+    var q, k, a, rec, som, id;
+    clearTimeout(S.followT); S.followT = 0;
+    if (!S.open || !S.ready || !S.st || S.yielding || !readOnly()) return;
+    q = S.st.load(); S.q = q;
+    som = q.docs.som ? q.docs.som.data : S.st.loadSom();
+    if (som) S.som = M.normSommaire(som);
+    rec = S.st.loadPage();
+    if (rec && !q.docs['p:' + rec.id]) S.pages[rec.id] = M.normPage(rec.data, rec.id);
+    for (k in q.docs) if (Object.prototype.hasOwnProperty.call(q.docs, k) && k.indexOf('p:') === 0) { id = k.slice(2); S.pages[id] = M.normPage(q.docs[k].data, id); }
+    for (a in S.pend) if (Object.prototype.hasOwnProperty.call(S.pend, a) && !Object.prototype.hasOwnProperty.call(q.imgs, a)) { delete S.pend[a]; dropImgCache(a); }   /* envoyée par l'autre onglet : on la lira dans le bucket */
+    for (a in q.imgs) if (Object.prototype.hasOwnProperty.call(q.imgs, a) && !S.pend[a]) S.pend[a] = { blob: null, page: q.imgs[a].page, ext: /\.webp$/.test(a) ? 'webp' : 'jpg', tries: 0, busy: 0, saved: true, size: q.imgs[a].size };
+    resumeQueue();
+    if (M.indexOf(S.som, S.cur) < 0 && S.som.ordre.length) { goPage(S.som.ordre[0].id); return; }
+    if (S.mode === 'index') renderIndex(); else syncNav();
+    updateAlt(); redraw(true);
+  }
+  /* Fermeture, rechargement, mise en cache (iOS) : on écrit d'abord. Mise en cache : on lâche le verrou, et on revérifie au retour. */
+  function onPageHide(ev) {
+    if (!LK || !canStore()) return;
+    persistNow(); flushAll();
+    if (ev && ev.persisted) { S.suspended = true; S.mine = false; LK.release(); } else LK.drop();
+  }
+  function onPageShow(ev) {
+    var same;
+    if (!LK || !ev || !ev.persisted) return;
+    if (!S.suspended) { if (S.open) syncRO(); return; }
+    S.suspended = false; same = LK.unchanged();
+    if (S.open) syncRO();   /* tant que le droit d'écrire n'est pas revérifié : lecture seule, et c'est dit */
+    LK.acquire(function (ok) {
+      if (!ok) { demote(); return; }
+      if (!S.open) { if (same) S.mine = true; else resetBook(); releaseSoon(); return; }
+      if (same) { S.mine = true; syncRO(); flushAll(); } else promote();
+    });
+  }
+  root.addEventListener('pagehide', onPageHide); root.addEventListener('pageshow', onPageShow);
 
   /* ---------- commentaires du MJ : LECTURE SEULE (lot 10) ----------
      La base ne renvoie à la joueuse que ses commentaires publics (RLS de 022) ; on filtre ICI aussi : id <uid>_c<8>, uid du compte, auteur « mj », prive === false.
      Rien n'est jamais écrit (ni livrecom, ni livre) : aucun lien avec la file d'enregistrement ni avec la protection compare-and-set du livre. */
   var COM_TXT = 1000, COM_CAP = 600, COM_LS_MAX = 150000;
   function comKey() { return 'tyl-livre-com-' + S.uid; }
-  function comNorm(id, d) {
-    var o, u = S.uid;
+  function comNorm(id, d, uid) {
+    var o, u = uid || S.uid;
     if (!u || typeof id !== 'string' || id.length !== u.length + 10 || id.indexOf(u + '_c') !== 0 || !/^[a-z0-9]{8}$/.test(id.slice(u.length + 2))) return null;
     if (!d || typeof d !== 'object' || d.uid !== u || d.auteur !== 'mj' || d.prive !== false) return null;
     if (typeof d.page !== 'string' || !/^[a-z0-9]{8}$/.test(d.page) || typeof d.texte !== 'string' || !d.texte) return null;
@@ -1404,7 +1648,7 @@
     var ov = $('lvOv'), ta = $('lvEd');
     $('lvClose').addEventListener('click', function () { close(true); });
     forEach(ov.querySelectorAll('[data-lv-tool]'), function (b) { b.addEventListener('click', function () { setTool(b.getAttribute('data-lv-tool')); }); });
-    forEach(ov.querySelectorAll('[data-lv-fs]'), function (b) { b.addEventListener('click', function () { S.fs = +b.getAttribute('data-lv-fs'); var e = S.editing ? findEl(S.editing) : (S.sel ? findEl(S.sel) : null); if (e && e.t === 'bloc') { e.fs = M.FS[S.fs]; changed(); posEditor(); } syncOpts(); }); });
+    forEach(ov.querySelectorAll('[data-lv-fs]'), function (b) { b.addEventListener('click', function () { S.fs = +b.getAttribute('data-lv-fs'); var e = S.editing ? findEl(S.editing) : (S.sel ? findEl(S.sel) : null); if (e && e.t === 'bloc' && canEdit()) { e.fs = M.FS[S.fs]; changed(); posEditor(); } syncOpts(); }); });
     $('lvTextNew').addEventListener('click', newTextButton);
     $('lvUndo').addEventListener('click', function () { undoRedo(false); }); $('lvRedo').addEventListener('click', function () { undoRedo(true); });
     $('lvColorBtn').addEventListener('click', function () { var c = $('lvColors'), o = c.hidden; c.hidden = !o; this.setAttribute('aria-expanded', o ? 'true' : 'false'); setTimeout(function () { if (S.V) { onResize(); } }, 0); });
@@ -1419,6 +1663,7 @@
     $('lvFit').addEventListener('click', function () { zoomKey(0); try { $('lvStage').focus({ preventScroll: true }); } catch (e) { /* ignoré */ } });
     forEach(['pointerdown', 'pointermove', 'pointerup', 'pointercancel'], function (n) { $('lvFit').addEventListener(n, function (ev) { ev.stopPropagation(); }); });
     $('lvComBtn').addEventListener('click', function () { comToggle(!C.open); });
+    $('lvTake').addEventListener('click', take);
     $('lvConfKeep').addEventListener('click', confKeep); $('lvConfTake').addEventListener('click', confTake);
     $('lvImgBtn').addEventListener('click', function () { $('lvImgIn').click(); });
     $('lvImgIn').addEventListener('change', function () { var f = this.files && this.files[0]; this.value = ''; onImgFile(f); });
@@ -1429,14 +1674,100 @@
     $('lvBookTitle').addEventListener('input', onBookTitle); $('lvSearch').addEventListener('input', onSearch);
     $('lvList').addEventListener('click', onListClick);
     forEach(ov.querySelectorAll('[data-lv-new]'), function (b) { b.addEventListener('click', function () { newPageAdd(b.getAttribute('data-lv-new')); }); });
-    forEach(ov.querySelectorAll('[data-lv-cvc]'), function (b) { b.addEventListener('click', function () { S.som = M.setCover(S.som, +b.getAttribute('data-lv-cvc'), null); mark('som'); renderCover(); }); });
-    forEach(ov.querySelectorAll('[data-lv-cvm]'), function (b) { b.addEventListener('click', function () { S.som = M.setCover(S.som, null, b.getAttribute('data-lv-cvm')); mark('som'); renderCover(); }); });
+    forEach(ov.querySelectorAll('[data-lv-cvc]'), function (b) { b.addEventListener('click', function () { if (!canEdit()) return; S.som = M.setCover(S.som, +b.getAttribute('data-lv-cvc'), null); mark('som'); renderCover(); }); });
+    forEach(ov.querySelectorAll('[data-lv-cvm]'), function (b) { b.addEventListener('click', function () { if (!canEdit()) return; S.som = M.setCover(S.som, null, b.getAttribute('data-lv-cvm')); mark('som'); renderCover(); }); });
     ta.addEventListener('input', onEdInput);
     ta.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); endEdit(); } });
     $('lvStage').addEventListener('keydown', onStageKey);
   }
 
-  root.tylLivre = { open: open, close: function () { close(true); }, isOpen: function () { return S.open; },
+  /* ---------- aperçu (petit livre de la nouvelle vue) : LECTURE SEULE, aucune écriture, aucun verrou, rien n'est changé dans l'état de l'éditeur ----------
+     Ordre : ce que cet onglet n'a pas encore envoyé (mémoire), ce qui attend sur l'appareil (file), le serveur, puis le dernier connu. */
+  function apercu(rang) {
+    return new Promise(function (res, rej) { modules(function (ok) { if (ok) res(); else rej(new Error('chargement')); }); }).then(services).then(function (svc) {
+      var uid, st, q;
+      if (!svc) throw new Error('hors ligne');
+      uid = svc.uid; st = FL.store(uid); q = st.load();
+      function ici(key) { return S.uid === uid && !!(S.dirty[key] || S.busy[key] || S.conf[key]); }
+      function lire(path) { return Promise.resolve(svc.db.doc(path).get()).then(function (ds) { return { d: ds && ds.exists ? ds.data() : null }; }, function () { return null; }); }
+      function sommaireLu() {
+        if (ici('som') && S.som) return Promise.resolve(M.normSommaire(S.som));
+        if (q.docs.som) return Promise.resolve(M.normSommaire(q.docs.som.data));
+        return lire('livre/' + uid).then(function (r) {
+          var raw = r ? r.d : (st.loadSom() || (S.uid === uid ? S.som : null));
+          if (!raw && !r) throw new Error('hors ligne');
+          return raw ? M.normSommaire(raw) : null;
+        });
+      }
+      function pageLue(id) {
+        var k = 'p:' + id;
+        if (ici(k) && S.pages[id]) return Promise.resolve(M.normPage(S.pages[id], id));
+        if (q.docs[k]) return Promise.resolve(M.normPage(q.docs[k].data, id));
+        return lire('livre/' + uid + '_' + id).then(function (r) {
+          var rec, raw;
+          if (r) return r.d ? M.normPage(r.d, id) : M.newPage(id, 'vierge', 0);
+          rec = st.loadPage(); raw = rec && rec.id === id ? rec.data : (S.uid === uid ? S.pages[id] : null);
+          if (!raw) throw new Error('hors ligne');
+          return M.normPage(raw, id);
+        });
+      }
+      function comsLus(id) {
+        return Promise.resolve().then(function () { return svc.db.collection('livrecom').get(); }).then(function (sn) {
+          var l = [];
+          ((sn && sn.docs) || []).forEach(function (ds) { var c = null; try { c = comNorm(ds.id, ds.data(), uid); } catch (e) { c = null; } if (c && c.page === id) l.push(c); });
+          return comSort(l);
+        }).then(null, function () { return []; });
+      }
+      return sommaireLu().then(function (som) {
+        var n, id;
+        if (!som || !som.ordre.length) return { uid: uid, n: 0, rang: -1, page: null, coms: [] };
+        n = som.ordre.length; rang = rang == null || rang >= n || rang < 0 ? n - 1 : rang; id = som.ordre[rang].id;
+        return pageLue(id).then(function (page) { return comsLus(id).then(function (coms) { return { uid: uid, n: n, rang: rang, id: id, titre: page.titre, page: page, coms: coms }; }); });
+      });
+    });
+  }
+  /* Image d'une page pour l'aperçu : mêmes contrôles que dans l'éditeur (type et dimensions lus AVANT décodage). Rend une promesse d'image, ou null. */
+  function imageApercu(a) {
+    var svc = S.svc;
+    if (!svc || !LI || !FL || !M.isImgName(a)) return Promise.resolve(null);
+    return Promise.resolve(S.pend[a] && S.pend[a].blob ? S.pend[a].blob : FL.store(svc.uid).getBlob(a))
+      .then(function (b) { return b || (svc.img ? svc.img.download(a) : null); })
+      .then(function (blob) {
+        if (!blob) return null;
+        return LI.head(blob).then(function (head) {
+          var ty = BM.sniffType(head), d = BM.imgDims(head);
+          if ((ty !== 'webp' && ty !== 'jpeg') || !d || BM.imgTooBig(d.w, d.h)) return null;
+          return new Promise(function (res) {
+            var u = root.URL.createObjectURL(blob), im = new root.Image();
+            im.onload = function () { root.URL.revokeObjectURL(u); res(im); }; im.onerror = function () { root.URL.revokeObjectURL(u); res(null); }; im.src = u;
+          });
+        });
+      }).then(null, function () { return null; });
+  }
+  /* Commandes de l'habillage : elles passent par les fonctions de l'éditeur (mêmes contrôles, même enregistrement). */
+  var cmd = {
+    couleur: function (c) { setColor(c); if (S.tool !== 'pen' && S.tool !== 'shape' && !S.editing && !(S.sel && S.tool === 'move')) setTool('pen'); },
+    aller: function (id) { if (S.ready && S.som && M.indexOf(S.som, id) >= 0 && id !== S.cur) goPage(id); },
+    /* « Page à écrire » / « Page à dessiner » : une page neuve à la fin (ou la dernière si elle est encore vide) */
+    nouvelle: function (genre) {
+      var fond = genre === 'ecrire' ? 'lignee' : 'vierge', p, e;
+      if (!canEdit()) return;
+      if (S.mode === 'index') showPageView();
+      if (S.editing) endEdit();
+      p = curPage();
+      if (p && pageIndex() === S.som.ordre.length - 1 && !p.els.length && !p.titre) { if (p.fond !== fond) { p.fond = fond; changed(); } }
+      else newPageAdd(fond);
+      p = curPage();
+      if (!p || p.els.length) return;
+      if (genre !== 'ecrire') { setTool('pen'); return; }
+      setTool('text'); e = newBloc(0.16, 0.08);
+      if (e) { e.w = 0.76; S.editSnap = clone(p.els); p.els.push(e); startEdit(e.id, true); }
+    },
+    zoomAjuste: function () { return !S.V || S.V.fitted(); }, recadrer: function () { zoomKey(0); },
+    doigtDessine: function () { return S.fingerDraws; }, tourner: function (d) { if (!S.editing) step(d); }
+  };
+
+  root.tylLivre = { apercu: apercu, imageApercu: imageApercu, cmd: cmd, open: open, close: function () { close(true); }, isOpen: function () { return S.open; },
     /* état de la vue (zoom, décalage) : lecture seule, utilisé par les tests */
     view: function () { var V = S.V; return V ? { z: V.view.z, ox: V.view.ox, oy: V.view.oy } : null; } };
 })(typeof window !== 'undefined' ? window : this);

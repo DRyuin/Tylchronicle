@@ -1,0 +1,42 @@
+/* nv-saga.css : notes, histoire, carte de la Saga (nouvelle vue). */
+/* au téléphone : le livre d'abord, puis les notes, puis la carte (la coque met sinon la colonne 1 en dernier) */
+@media (max-width:759px){#nv[data-lieu=saga] #nv-c1{order:0}}
+
+#nv .nv-nf textarea{display:block;width:100%;padding:8px 10px;resize:vertical}
+#nv .nv-nf-rang{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+#nv .nv-nf-rang select{flex:1 1 8rem}
+#nv .nv-nf-rang button{flex:1 0 auto}
+#nv .nv-nf-msg{margin-top:6px;font-weight:700}
+#nv .nv-notes li{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px 10px;padding:8px 0;overflow-wrap:anywhere}
+#nv .nv-notes li+li{border-top:1px solid var(--nv-cut)}
+#nv .nv-note-c{flex:1 1 10rem}
+#nv .nv-note-x{white-space:pre-wrap}
+#nv .nv-note-c small{display:block;font-size:1rem}
+#nv .nv-note-r{margin-top:4px;padding:4px 8px;border-left:3px solid var(--nv-act);background:var(--nv-key);white-space:pre-wrap}
+#nv .nv-note-a{display:flex;flex-wrap:wrap;gap:6px}
+#nv button.nv-danger{background:#b03020;border-color:transparent;color:#fff}
+#nv .nv-petit{font-size:1rem;margin-top:8px}
+
+#nv .nv-hist+.nv-hist{border-top:1px solid var(--nv-cut)}
+#nv .nv-hist summary{cursor:pointer;min-height:44px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-weight:700;list-style:none;padding:4px 0;overflow-wrap:anywhere}
+#nv .nv-hist summary::-webkit-details-marker{display:none}
+#nv .nv-hist summary::before{content:"";flex:none;width:9px;height:9px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(-45deg)}
+#nv .nv-hist[open] summary::before{transform:rotate(45deg)}
+#nv .nv-hist-t{flex:1 1 8rem}
+#nv .nv-hist summary small{font-size:1rem;font-weight:400}
+#nv .nv-hist p{padding:0 0 12px 17px;max-width:62ch;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55}
+
+#nv .nv-carte{position:relative;overflow:auto;height:min(62vh,430px);border:9px solid #3b2413;border-image:url(nv-img/frise-bois.jpg) 24 round;background:#3f5a62;cursor:grab;overscroll-behavior:contain}
+#nv .nv-carte:active{cursor:grabbing}
+#nv .nv-cm{position:relative;line-height:0;width:100%}
+#nv .nv-cm img{display:block;width:100%;height:auto;max-width:none;user-select:none;-webkit-user-select:none;-webkit-user-drag:none}
+#nv button.nv-vil{position:absolute;width:44px;height:44px;min-height:44px;margin:-22px 0 0 -22px;padding:0;border:0;background:none;border-radius:50%}
+#nv .nv-vil::before{content:"";position:absolute;inset:12px;border-radius:50%;border:2.5px solid #fff;box-shadow:0 0 0 2px #1a0e07,0 0 0 2px #1a0e07 inset}
+#nv .nv-vil.nv-n::before{background:var(--nv-act)}
+#nv .nv-vil[aria-pressed=true]::before{inset:4px;border-color:var(--nv-act);border-width:4px}
+#nv button.nv-vil.nv-ici{z-index:1}
+#nv .nv-vil.nv-ici::after{content:"";position:absolute;left:4px;top:-30px;width:36px;height:36px;border-radius:50%;background:url(nv-img/bouclier.jpg) 50%/112%;box-shadow:0 0 0 2px var(--nv-act),0 6px 8px rgba(0,0,0,.7);pointer-events:none}
+#nv .nv-ici-t{font-weight:700}
+#nv .nv-ls{width:100%;margin:10px 0 8px}
+#nv .nv-lx li{padding:4px 0;overflow-wrap:anywhere;white-space:pre-wrap}
+@media (min-width:1180px){#nv .nv-carte{height:500px}}

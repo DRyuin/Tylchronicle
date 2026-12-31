@@ -2401,3 +2401,9 @@ header.mjbar::after { content: none; }
 .durform input[aria-invalid="true"] { border-color: var(--warn); outline: 2px solid var(--warn); }
 .durform .btn { min-height: 44px; flex: 0 0 auto; }
 .durform .dur-hint { flex: 1 1 100%; margin: 0; }
+
+/* Charges d'un objet magique (MJ, « Donner à… » et objets donnés) */
+.mig-chg { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 6px 0; }
+.mig-chg input[type=number] { width: 5.5em; }
+.mig-chg select { width: auto; max-width: 100%; }
+.mig-chg .mig-chg-x { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }

@@ -2661,21 +2661,34 @@ $('smore').textContent = 'Afficher plus (' + (res.length - sShown) + ' restants)
 }
 function renderSpellFlow() { $('sflow').innerHTML = flowHTML('sp'); }
 function sChanged() { sShown = PAGE; sSave(); renderSpells(false); }
+/* dés en plus au-delà du niveau du sort (un par niveau d'emplacement, ou un « tous les deux niveaux » si le texte `h` le dit) ; « jusqu'à un maximum de NdF » borne */
+function spellExtra(r, slot) {
+var h = String(r.h || '');
+var pas = /tous les deux niveaux/i.test(h) ? 2 : 1;
+var n = Math.max(0, Math.floor((slot - r.l) / pas)), cap = /maximum de (\d+)d/i.exec(h);
+if (cap) n = Math.min(n, Math.max(0, Math.floor((int(cap[1], 0) - parseInt(r.dm || r.hd, 10)) / (parseInt(r.up, 10) || 1))));
+return n;
+}
+/* paliers « emplacement de niveau 5 ou 6 … à 2d4 … niveau 7 ou supérieur … 3d4 » (Arme élémentaire) : le total remplace la base */
+function spellTier(r, slot) {
+var m = /niveau (\d) ou (\d)[\s\S]*?à (\d+d\d+)[\s\S]*?niveau (\d) ou supérieur[\s\S]*?à (\d+d\d+)/i.exec(String(r.h || ''));
+return !m ? '' : slot >= +m[4] ? m[5] : slot >= +m[1] ? m[3] : r.dm;
+}
 function spellParts(r, slot) {
-var parts = [], tier = 1, base;
+var parts = [], tier = 1, base, palier = r.l > 0 && r.dm ? spellTier(r, slot) : '';
 if (r.dm) {
 base = r.dm;
 if (r.l === 0 && r.e !== 'Eldritch Blast') {
 tier = 1 + (cast.lvl >= 5 ? 1 : 0) + (cast.lvl >= 11 ? 1 : 0) + (cast.lvl >= 17 ? 1 : 0);
 base = base.replace(/^(\d+)d/, function (_, n) { return (int(n, 1) * tier) + 'd'; });
 }
-parts.push({ d: base, t: r.dt || '' });
-if (r.up && r.l > 0) for (var i = r.l; i < slot; i++) parts.push({ d: r.up, t: r.dt || '' });
+parts.push({ d: palier || base, t: r.dt || '' });
+if (!palier && r.up && r.l > 0) for (var i = 0, ni = spellExtra(r, slot); i < ni; i++) parts.push({ d: r.up, t: r.dt || '' });
 } else if (r.hd) {
 base = r.hd;
 if (r.sm && /^\d+d\d+$/.test(base)) base += (cast.mod >= 0 ? '+' : '-') + Math.abs(cast.mod);
 parts.push({ d: base, t: '' });
-if (r.up && r.l > 0) for (var k = r.l; k < slot; k++) parts.push({ d: r.up, t: '' });
+if (r.up && r.l > 0) for (var k = 0, nk = spellExtra(r, slot); k < nk; k++) parts.push({ d: r.up, t: '' });
 }
 return parts;
 }
@@ -3076,7 +3089,10 @@ if (g.lib) { var lv = role !== 'joueur' ? miLibGet(g.lib) : null; if (lv) return
 return miByName(g.objet) || { n: g.objet, ty: 'Objet merveilleux', r: 'rare', mk: 'rare', a: 0, x: 'Objet hors du Guide du maître.', i: -1 }; }
 function migNorm(x, id) {
 if (!x || typeof x !== 'object') x = {};
-return { id: String(id), objet: String(x.objet || '').slice(0, 120), pid: String(x.pid || '').slice(0, 80), note: String(x.note || '').slice(0, 300), date: int(x.date, 0), harm: !!x.harm, hby: String(x.hby || '').slice(0, 80), hid: migHidNorm(x.hid), alias: String(x.alias || '').slice(0, 80), lib: String(x.lib || '').slice(0, 80), pc: x.lib ? migPcNorm(x.pc) : null };
+var o = { id: String(id), objet: String(x.objet || '').slice(0, 120), pid: String(x.pid || '').slice(0, 80), note: String(x.note || '').slice(0, 300), date: int(x.date, 0), harm: !!x.harm, hby: String(x.hby || '').slice(0, 80), hid: migHidNorm(x.hid), alias: String(x.alias || '').slice(0, 80), lib: String(x.lib || '').slice(0, 80), pc: x.lib ? migPcNorm(x.pc) : null };
+/* charges d'un objet (nouvelle vue) : conservées telles quelles quand le champ existe, rien sinon */
+if (x.charges && int(x.charges.max, 0) > 0) { o.charges = { max: Math.min(99, int(x.charges.max, 0)), recharge: x.charges.recharge === 'c' ? 'c' : 'l' }; if (typeof x.charges.vis === 'boolean') o.charges.vis = x.charges.vis; }
+return o;
 }
 function migHidNorm(h) {
 if (!h || typeof h !== 'object') return null;
@@ -3091,6 +3107,7 @@ function migBodyOf(g) {
 var b = { id: g.id, objet: g.objet, pid: g.pid, note: g.note, date: g.date, harm: !!g.harm, hby: g.harm ? (g.hby || g.pid) : '' };
 if (g.hid) b.hid = { nom: !!g.hid.nom, rar: !!g.hid.rar, har: !!g.hid.har, par: (g.hid.par || []).slice() };
 if (g.alias) b.alias = g.alias;
+if (g.charges) { b.charges = { max: g.charges.max, recharge: g.charges.recharge }; if (typeof g.charges.vis === 'boolean') b.charges.vis = g.charges.vis; }
 if (g.lib) { b.lib = g.lib; if (g.pc) b.pc = { ty: g.pc.ty, lc: g.pc.lc, r: g.pc.r, mk: g.pc.mk, a: g.pc.a, ps: g.pc.ps.slice(), hh: JSON.parse(JSON.stringify(g.pc.hh || {})) }; }
 return b;
 }
@@ -3128,13 +3145,93 @@ if (migCol) { try { var p = migCol.doc(id).delete(); if (p && p.catch) p.catch(f
 else migStore();
 }
 function migHarmN(pid, skip) { return migs.filter(function (g) { return g.id !== skip && g.harm && (g.pid === 'all' ? (g.hby || '') === pid : g.pid === pid) && migObj(g).a; }).length; }
+/* Charges d'un objet (MJ) : « Charges » vide ou 1 à 99, « Recharge ». La valeur lue dans le texte n'est que proposée.
+   Don existant : mgifts.charges ; « Donner à… » : brouillon migChD. Dépense : library/<pid>.x.chg[don] (écrite par la joueuse). */
+var migChD = {};
+function migChProp(o) {
+var t = miParas(o).join(' ').toLowerCase(), W = { un: 1, une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7, huit: 8, neuf: 9, dix: 10, douze: 12, vingt: 20 };
+var N = '(\\d{1,2}|une?|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|douze|vingt)', max = 0, m, re, v;
+function num(x) { return W[x] || int(x, 0); }
+re = new RegExp('(?:^|[^a-zà-ÿ0-9])' + N + '\\s+charges?(?![a-zà-ÿ])', 'g');
+while ((m = re.exec(t))) { v = num(m[1]); if (v > max) max = v; }
+if (max) return { max: max, rec: /aube/.test(t) ? 'l' : /repos court/.test(t) ? 'c' : 'l' };
+m = new RegExp('(?:^|[^a-zà-ÿ0-9])' + N + '(?:\\s+fois\\s+(?:par|chaque)\\s+|\\s*(?:fois)?\\s*/\\s*)(jour|aube|repos(?:\\s+court|\\s+long)?)').exec(t);
+return m && num(m[1]) ? { max: num(m[1]), rec: /court/.test(m[2]) ? 'c' : 'l' } : null;
+}
+function migChSt(k) {
+if (k.charAt(0) === 'o') return migChD[k.slice(1)] || { max: '', rec: 'l' };
+var g = migGet(k.slice(1)), c = g && g.charges;
+return c ? { max: c.max, rec: c.recharge, vis: c.vis } : { max: '', rec: 'l' };
+}
+function migChUsed(g) {
+var n = lib.reduce(function (t, f) { return t + Math.max(0, int(f.x && f.x.chg && f.x.chg[g.id], 0)); }, 0);
+return Math.min(n, g.charges ? g.charges.max : 0);
+}
+function migChReste(g) { return 'Il en reste ' + (g.charges.max - migChUsed(g)) + ' sur ' + g.charges.max; }
+function migChExtra(k, o) {
+var st = migChSt(k), ek = esc(k), h = '', p;
+if (!st.max) { p = migChProp(o); return p ? '<button type="button" class="btn sm" data-chgb="prop">Proposer : ' + p.max + ' charge' + (p.max > 1 ? 's' : '') + ', repos ' + (p.rec === 'c' ? 'court' : 'long') + '</button>' : ''; }
+if (migHidCnt(migHidSt(k), o)) h += '<label class="check" for="chgv-' + ek + '"><input type="checkbox" id="chgv-' + ek + '" data-chgf="vis"' + (st.vis === true ? ' checked' : '') + '> Charges visibles par la joueuse</label>';
+if (k.charAt(0) === 'g') { var g = migGet(k.slice(1)); if (g && g.charges) h += '<span class="mig-chg-reste" data-chgr="' + esc(g.id) + '">' + migChReste(g) + '</span><button type="button" class="btn sm" id="chgz-' + ek + '" data-chgb="reset">Remettre au maximum</button>'; }
+return h;
+}
+function migChBlock(k, o) {
+var st = migChSt(k), ek = esc(k);
+return '<div class="mig-chg" data-chgk="' + ek + '"><label for="chgm-' + ek + '">Charges</label><input type="number" min="1" max="99" step="1" inputmode="numeric" id="chgm-' + ek + '" data-chgf="max" value="' + (st.max || '') + '">' +
+'<label for="chgr-' + ek + '">Recharge</label><select id="chgr-' + ek + '" data-chgf="rec"><option value="l"' + (st.rec === 'c' ? '' : ' selected') + '>repos long (ou à l\'aube)</option><option value="c"' + (st.rec === 'c' ? ' selected' : '') + '>repos court</option></select>' +
+'<span class="mig-chg-x">' + migChExtra(k, o) + '</span></div>';
+}
+function migChSet(k, st) {
+var o = migHidObj(k); if (!o) return;
+if (k.charAt(0) === 'o') {
+migChD[k.slice(1)] = st;
+var bx = document.querySelector('[data-chgk="' + k + '"] .mig-chg-x'); if (bx) bx.innerHTML = migChExtra(k, o);
+return;
+}
+var g = migGet(k.slice(1)); if (!g) return;
+var ng = migNorm(migBodyOf(g), g.id);
+if (st.max) { ng.charges = { max: st.max, recharge: st.rec }; if (typeof st.vis === 'boolean') ng.charges.vis = st.vis; } else delete ng.charges;
+if (JSON.stringify(migBodyOf(ng)) !== JSON.stringify(migBodyOf(g))) migPut(ng);
+}
+function migChChange(e) {
+var t = e.target, f = t && t.getAttribute('data-chgf'), bx = f ? t.closest('[data-chgk]') : null; if (!bx) return;
+var k = bx.getAttribute('data-chgk'), st = migChSt(k), n = int(bx.querySelector('[data-chgf="max"]').value, 0);
+var nv = { max: n > 0 ? Math.min(99, n) : '', rec: bx.querySelector('[data-chgf="rec"]').value === 'c' ? 'c' : 'l' };
+if (f === 'vis') nv.vis = !!t.checked; else if (typeof st.vis === 'boolean') nv.vis = st.vis;
+if (f === 'max') bx.querySelector('[data-chgf="max"]').value = nv.max;
+migChSet(k, nv);
+}
+function migChReset(g) {
+lib.forEach(function (f) {
+if (!(f.x && f.x.chg && int(f.x.chg[g.id], 0) > 0)) return;
+f.x.chg[g.id] = 0;
+if (!libCol) { libSave(f); return; }
+var chg = {}; chg[g.id] = 0;   /* ce seul champ, en fusion : jamais la fiche entière */
+libCol.doc(f.id).update({ x: { chg: chg } }).catch(function () { uxToast('Enregistrement impossible (droits de la base ?).'); });
+});
+migChSync();
+}
+/* la joueuse a dépensé une charge : le reste affiché suit, sans redessiner la liste (saisie en cours préservée) */
+function migChSync() {
+if (role === 'joueur') return;
+Array.prototype.forEach.call(document.querySelectorAll('[data-chgr]'), function (n) { var g = migGet(n.getAttribute('data-chgr')); if (g && g.charges) n.textContent = migChReste(g); });
+}
+function migChClick(e) {
+var b = e.target.closest('[data-chgb]'), bx = b ? b.closest('[data-chgk]') : null; if (!bx) return;
+var k = bx.getAttribute('data-chgk'), o = migHidObj(k);
+if (b.getAttribute('data-chgb') === 'reset') { var g = migGet(k.slice(1)); if (g) migChReset(g); return; }
+var p = o && migChProp(o); if (!p) return;
+var st = migChSt(k);
+bx.querySelector('[data-chgf="max"]').value = p.max; bx.querySelector('[data-chgf="rec"]').value = p.rec;
+migChSet(k, { max: p.max, rec: p.rec, vis: st.vis });
+}
 function miGiveHTML(o) {
 if (role === 'joueur' || o.i < 0) return '';
 var pjs = migPjs();
 return '<div class="mig" data-migo="' + o.i + '"><h5>🎁 Donner à…</h5>' +
 (pjs.length ? '<div class="mig-who" role="group" aria-label="Joueuses qui reçoivent l\'objet">' + pjs.map(function (e) { return '<label><input type="checkbox" data-migp="' + esc(e.id) + '"> ' + esc(e.name) + '</label>'; }).join('') + '<label><input type="checkbox" data-migp="all"> <b>Tout le groupe</b></label></div>' : '<p class="mig-had">Aucune fiche de PJ dans la bibliothèque.</p>') +
 '<div class="mig-row"><input type="text" maxlength="300" id="mign-' + o.i + '" placeholder="Note facultative (trouvé dans la crypte…)" aria-label="Note pour la joueuse"><button type="button" class="btn sm primary" data-mig="give" data-mio="' + o.i + '">Donner</button></div>' +
-migHidBlock('o' + o.i, o) +
+migHidBlock('o' + o.i, o) + migChBlock('o' + o.i, o) +
 '<p class="mig-msg" role="status">' + esc(migMsg[o.i] || '') + '</p>' +
 '<p class="mig-had">' + esc(migHadTxt(o)) + '</p></div>';
 }
@@ -3173,6 +3270,7 @@ if (k.charAt(0) === 'o') {
 migHidD[k.slice(1)] = { hid: h, alias: al };
 var pn = $('mhd-' + k), tb = $('mhb-' + k), foc = document.activeElement && document.activeElement.id;
 if (tb) tb.textContent = migHidTogTxt(migHidSt(k), o);
+var cx = document.querySelector('[data-chgk="' + k + '"] .mig-chg-x'); if (cx) cx.innerHTML = migChExtra(k, o);
 if (pn && migHidOpen[k]) { pn.innerHTML = migHidHTML(k, o, migHidSt(k)); if (foc && $(foc)) try { $(foc).focus(); } catch (e) { /* ignoré */ } }
 return;
 }
@@ -3220,7 +3318,8 @@ var nt = $('mign-' + i) ? String($('mign-' + i).value || '').trim().slice(0, 300
 if (!sel.length) { migMsg[i] = 'Coche au moins une joueuse (ou « Tout le groupe »).'; var li0 = box.closest('[data-mi]'); if (li0) li0.outerHTML = miRow(o); return; }
 var now = Date.now();
 var hd = migHidD[i] || {}, hh = migHidNorm(hd.hid), hal = hd.alias || '';
-sel.forEach(function (pid, k) { var ng = { id: 'g' + uid() + uid(), objet: o.n, pid: pid, note: nt, date: now + k, harm: false, hby: '', hid: migHidNorm(hh), alias: hal }; if (o.lib) { ng.lib = o.lib; ng.pc = migPcOf(o, hh); } migPut(ng); });
+sel.forEach(function (pid, k) { var ng = { id: 'g' + uid() + uid(), objet: o.n, pid: pid, note: nt, date: now + k, harm: false, hby: '', hid: migHidNorm(hh), alias: hal }; if (o.lib) { ng.lib = o.lib; ng.pc = migPcOf(o, hh); } var ch = migChD[i]; if (ch && ch.max) ng.charges = { max: ch.max, recharge: ch.rec }; if (ng.charges && typeof ch.vis === 'boolean') ng.charges.vis = ch.vis; migPut(ng); });
+delete migChD[i];
 snAuto('obj', 'Objet donné : ' + (hh && hh.nom ? (hal || 'Objet inconnu') : o.n) + ' à ' + sel.map(migWho).join(', '), hh && hh.nom ? 'Vrai nom (secret) : ' + o.n : '');
 migMsg[i] = o.n + ' donné à ' + sel.map(migWho).join(', ') + (hh ? ' (informations masquées' + (hh.nom ? ', vu comme « ' + (hal || 'Objet inconnu') + ' »' : '') + ')' : '') + '.';
 var li = document.querySelector('#milist [data-mi="' + i + '"]'); if (li) li.outerHTML = miRow(o);
@@ -3240,10 +3339,10 @@ return '<div class="mig-grp"><h5>' + esc(migWho(p)) + ' · ' + by[p].length + '<
 var o = migObj(g);
 return '<div class="mig-it"><b>' + (MIT[o.ty] || '✨') + ' ' + esc(g.objet) + (g.lib ? ' <span class="mi-own">Perso</span>' : '') + '</b>' + (g.hid && g.hid.nom ? '<span class="mig-hid">vu comme « ' + esc(migNm(g)) + ' »</span>' : '') + (g.harm ? '<span class="mig-h">✦ harmonisé' + (g.pid === 'all' && g.hby ? ' (' + esc(migWho(g.hby)) + ')' : '') + '</span>' : '') +
 '<input type="text" maxlength="300" id="migN-' + esc(g.id) + '" data-mign="' + esc(g.id) + '" value="' + esc(g.note) + '" placeholder="Note (facultative)" aria-label="Note pour ' + esc(g.objet) + '">' +
-'<button type="button" class="btn sm" data-mig="del" data-g="' + esc(g.id) + '" aria-label="Retirer ' + esc(g.objet) + ' à ' + esc(migWho(g.pid)) + '">Retirer</button>' + migUpdHTML(g) + (migStale(g) === 1 ? '' : migHidBlock('g' + g.id, o)) + '</div>';
+'<button type="button" class="btn sm" data-mig="del" data-g="' + esc(g.id) + '" aria-label="Retirer ' + esc(g.objet) + ' à ' + esc(migWho(g.pid)) + '">Retirer</button>' + migUpdHTML(g) + (migStale(g) === 1 ? '' : migHidBlock('g' + g.id, o)) + migChBlock('g' + g.id, o) + '</div>';
 }).join('') + '</div>';
 }).join('');
-if (foc && $(foc) && (foc.indexOf('migN-') === 0 || foc.indexOf('mhc-g') === 0 || foc.indexOf('mhb-g') === 0)) try { $(foc).focus(); } catch (e) { /* ignoré */ }
+if (foc && $(foc) && (foc.indexOf('migN-') === 0 || foc.indexOf('mhc-g') === 0 || foc.indexOf('mhb-g') === 0 || /^chg[mrvz]-g/.test(foc))) try { $(foc).focus(); } catch (e) { /* ignoré */ }
 }
 function migUpdHTML(g) {
 if (!g.lib) return '';
@@ -3305,7 +3404,7 @@ logLine(migWho(pid) + (on ? ' s\'harmonise avec ' : ' rompt l\'harmonisation ave
 (function () {
 var ml = $('milist'), gl = $('migList'), pb = $('pvMi'), bx = $('pvMiBox');
 if (ml) ml.addEventListener('click', function (e) { var b = e.target.closest('[data-mig="give"]'); if (b) migGive(int(b.getAttribute('data-mio'), -1)); });
-[ml, gl].forEach(function (c) { if (c) { c.addEventListener('click', migHidClick); c.addEventListener('change', migHidChange); } });
+[ml, gl].forEach(function (c) { if (c) { c.addEventListener('click', migHidClick); c.addEventListener('change', migHidChange); c.addEventListener('click', migChClick); c.addEventListener('change', migChChange); } });
 if (gl) {
 gl.addEventListener('click', function (e) {
 var u = e.target.closest('[data-mig="upd"]'), gu = u ? migGet(u.getAttribute('data-g')) : null, lv = gu && gu.lib ? miLibGet(gu.lib) : null;
@@ -9809,6 +9908,24 @@ var v = ev.target && ev.target.classList && ev.target.classList.contains('wmv') 
 if (ev.key === '+' || ev.key === '=') wmZoom(wmS.z + 0.5, v); else if (ev.key === '-') wmZoom(wmS.z - 0.5, v);
 });
 })();
+/* ville du groupe : document sync/lieu_groupe (écrit par le MJ seul, lu par toutes ; aucune migration). Mêmes noms que la carte de Saga. */
+var GRP_VILLES = ['Vindholme', 'Zyrdhal', 'Kargdrum', 'Skarthal', 'Nocthrae', 'Yggdrastad', 'Eryndor', 'Auralys', 'Lunemyr', 'Fendralis', 'Grivhalden', 'Cindralith', 'Flamirys', 'Gorgrondar', 'Nidrashol'], grpVille = '', grpCol = null;
+function grpAttach(col) {
+grpCol = col;
+col.doc('lieu_groupe').onSnapshot(function (sn) {
+var d = sn && sn.exists ? sn.data() || {} : {};
+grpVille = String(d.ville || '').slice(0, 40);
+var s = document.querySelector('#cpMain [data-grp]'); if (s) s.value = grpVille;
+}, function () { /* ignoré */ });
+}
+function grpSet(v) {
+if (role === 'joueur' || !grpCol) { uxToast('Connexion à la base indisponible.'); return; }
+grpVille = GRP_VILLES.indexOf(v) >= 0 ? v : '';
+try { var p = grpCol.doc('lieu_groupe').set({ ville: grpVille, at: Date.now() }); if (p && p.catch) p.catch(function () { uxToast('Enregistrement impossible (droits de la base ?).'); }); } catch (e) { /* ignoré */ }
+}
+function grpHTML() {
+return '<p class="rowf"><label for="cpGrp">Le groupe est à</label> <select id="cpGrp" data-grp="1"><option value="">(non indiqué)</option>' + GRP_VILLES.map(function (v) { return '<option value="' + esc(v) + '"' + (v === grpVille ? ' selected' : '') + '>' + esc(v) + '</option>'; }).join('') + '</select></p>';
+}
 function cpRender() {
 if (view !== 'camp' || role === 'joueur') return;
 if (cpTypingIn()) { cpPend = true; return; }
@@ -9820,7 +9937,7 @@ if (!main || !side) return;
 var nav = '<div class="chips cpnav">' + CP_TABS.map(function (t) { return cpChip(t[1] + (t[0] === 'notes' && notes.length ? ' (' + (nNewCount() ? nNewCount() + ' nouv.' : notes.length) + ')' : ''), 'tab', t[0], cpTab === t[0]); }).join('') + '</div>';
 var body = '';
 if (!cpdOk && /^(missions|rep|lance|auberge|tables|lore)$/.test(cpTab)) body = '<div class="box"><p class="hint">Données de campagne du MJ non chargées (connexion MJ requise ; import : secrets-mj.json depuis import.html).</p></div>';
-else if (cpTab === 'carte') body = '<div class="box"><h2>Carte du monde : Midgard</h2>' + wmHTML('cp') + '</div>';
+else if (cpTab === 'carte') body = '<div class="box"><h2>Carte du monde : Midgard</h2>' + grpHTML() + wmHTML('cp') + '</div>';
 else if (cpTab === 'missions') body = cpMissionsHTML();
 else if (cpTab === 'caisse') body = cpCaisseHTML();
 else if (cpTab === 'rep') body = cpRepHTML();
@@ -10200,6 +10317,7 @@ if (!b || !vc.contains(b)) return;
 cpAct(b.getAttribute('data-cp'), String(b.getAttribute('data-p') || '').split('|'));
 });
 vc.addEventListener('change', function (ev) {
+if (ev.target && ev.target.hasAttribute && ev.target.hasAttribute('data-grp')) { grpSet(ev.target.value); return; }
 var t = ev.target, a = t && t.getAttribute ? t.getAttribute('data-cpc') : null;
 if (!a) return;
 cpChange(a, String(t.getAttribute('data-p') || '').split('|'), t);
@@ -10305,20 +10423,22 @@ function nIsNew(n) { return int(n.upd, 0) > ntSeen; }
 function nNewCount() { return notes.filter(nIsNew).length; }
 function nPersist() { try { localStorage.setItem(NOTES_LS, JSON.stringify(notes)); } catch (e) { /* ignoré */ } }
 function nItems(who) { return notes.filter(function (n) { return (n.who || '') === who; }).map(function (n) { var o = {}; ['id', 'title', 'text', 'cat', 'pin', 'at', 'upd', 'pid', 'pname', 'reply', 'rat'].forEach(function (k) { if (n[k] !== undefined && n[k] !== '') o[k] = n[k]; }); return o; }); }
+/* rend une promesse jamais rejetée : '' si l'écriture est confirmée, sinon la raison (l'ancienne vue l'ignore) */
 function nPush(who) {
-if (!notesCol || !who) { nPersist(); return; }
+var echec = function () { var m = 'Enregistrement impossible, réessaie.'; nMsg(m); return m; };
+if (!notesCol || !who) { nPersist(); return Promise.resolve(syncState === 'local' ? '' : 'Connexion à la base indisponible.'); }
 var items = nItems(who), pn = '';
 items.forEach(function (i) { if (i.pname) pn = i.pname; });
 var data = { pname: pn, items: items, upd: Date.now() };
-if (JSON.stringify(data).length > 240000) { nMsg('Trop de texte dans tes notes : supprime les plus anciennes.'); return; }
-try { var p = notesCol.doc(who).set(data); if (p && p.catch) p.catch(function () { nMsg('Enregistrement impossible, réessaie.'); }); } catch (e) { nMsg('Enregistrement impossible, réessaie.'); }
+if (JSON.stringify(data).length > 240000) { var trop = 'Trop de texte dans tes notes : supprime les plus anciennes.'; nMsg(trop); return Promise.resolve(trop); }
+try { var p = notesCol.doc(who).set(data); return Promise.resolve(p).then(function () { return ''; }, echec); } catch (e) { return Promise.resolve(echec()); }
 }
 function nSave(n, keepUpd) {
 if (!keepUpd) n.upd = Date.now();
 var found = false;
 for (var i = 0; i < notes.length; i++) if (notes[i].id === n.id) { notes[i] = n; found = true; }
 if (!found) notes.push(n);
-nPush(n.who || '');
+return nPush(n.who || '');
 }
 function nMsg(t) { nt.msg = t; renderPvNotes(); }
 function nDelete(id) {
@@ -12604,6 +12724,7 @@ snd.plCol = db.collection('playlists');
 snd.plCol.onSnapshot(function (sn) { snd.pls = sn.docs.map(function (ds) { return snapDoc(ds); }).sort(function (a, b) { return String(a.name).localeCompare(String(b.name), 'fr'); }); renderSnd(); }, function () { snd.plCol = null; });
 snd.tkCol = db.collection('tracks');
 snd.syncCol = db.collection('sync'); snd.syncCol.onSnapshot(sndSyncMj, function () { snd.syncCol = null; });
+grpAttach(db.collection('sync'));
 snd.tkCol.onSnapshot(function (sn) { snd.tracks = sn.docs.map(function (ds) { return snapDoc(ds); }).sort(function (a, b) { return String(a.name).localeCompare(String(b.name), 'fr'); }); renderSnd(); if (role !== 'joueur' || snd.on) sndPump(); }, function () { snd.tkCol = null; });
 } catch (e) { snd.docRef = null; snd.tkCol = null; }
 try { var pa = window.claude.use('assets'); if (pa && pa.then) pa.then(function (as) { snd.assets = as || null; snd.sig = ''; renderSnd(); }, function () { snd.assets = null; }); } catch (e) { snd.assets = null; }
@@ -12613,7 +12734,7 @@ libCol.onSnapshot(function (snap) {
 lib = snap.docs.map(function (ds) { return normLib(ds.data() || {}, ds.id); });
 sortLib();
 libLoaded = true;
-render(); announce(); renderPvSpells();
+render(); announce(); renderPvSpells(); migChSync();
 }, function () { libCol = null; libLoaded = true; loadLocalLib(); render(); });
 try { if (window.tylDK && window.tylDK.attach) window.tylDK.attach(db); } catch (e) { /* ignoré */ }
 }).catch(startLocal);
@@ -13335,6 +13456,7 @@ classesFromX(e.x).forEach(function (c) { var cl = classByName(c.n); if (cl) o[cl
 return o;
 }
 function tkRest(e, kind) {
+if (e.x && e.x.benis) e.x.benis = null;   /* un repos met fin à la Bénédiction */
 tkW(e, function (u) {
 tkRes(e).forEach(function (r) { if (kind === 'long' || r.r === 'c') delete u.rs[r.k]; });
 u.pa = 0;
@@ -13396,6 +13518,7 @@ return res;
 }
 if (!use && !r.k) return res;
 if (dry) return res;
+if (r.e === 'Bless' && e.x && e.x.benis) e.x.benis = null;   /* nouveau lancement : les anciennes cibles ne reviennent pas */
 tkW(e, function (u) {
 if (use === 'i') u.rs[key] = int(u.rs[key], 0) + 1;
 else if (use === 's') u.sl[slot] = int(u.sl[slot], 0) + 1;
@@ -14047,5 +14170,52 @@ canWrite: function () { return !!libCol && isOwner !== false; },
 notify: function (t) { try { uxToast(t); } catch (e) { /* ignoré */ } }
 });
 } catch (e) { /* ignoré */ }
+/* Nouvelle vue joueuse (nv-donnees.js, nv-coeur.js) : petit pont. Que des références aux fonctions existantes, aucune règle ici.
+   aBlanc(fn) : libSave neutralisé le temps de fn (la façade écrit ensuite les seuls champs changés, jamais la fiche entière). */
+/* Nouvelle vue : le pont n'est JAMAIS une variable globale (les noms cachés seraient lisibles depuis la console). Interrupteur à false : il n'existe pas ;
+   sinon il est remis à tylNV.boot, qui le garde en fermeture. */
+var nvDrapeau = window.TYL_CONFIG && window.TYL_CONFIG.nouvelleVue;
+if ((nvDrapeau === true || nvDrapeau === 'choix') && window.tylNV && window.tylNV.boot) {
+var pontNV = {
+/* copie fraîche de la base : suis-je entrée en combat pendant que ma page ne le savait pas ? { hp, temp } ou null */
+combatFrais: function (pid) {
+if (!snDb) return Promise.resolve(null);
+function lire(chemin) { return snDb.doc(chemin).get().then(function (s) { return (s && s.exists && s.data()) || {}; }, function () { return undefined; }); }
+function moi(st) { var l = st && !st.won && st.combatants || [], i; for (i = 0; i < l.length; i++) if (l[i] && l[i].kind === 'pj' && l[i].libId === pid) return { hp: l[i].hp | 0, temp: l[i].temp | 0 }; return null; }
+return lire('combat/state').then(function (d) {
+if (d && d.state) return moi(d.state);
+return lire('combatview/live').then(function (v) { if (d === undefined && v === undefined) return Promise.reject({ code: 'unavailable' }); return v && v.combatants ? moi(v) : null; });
+});
+},
+/* message à la joueuse quand la nouvelle vue n'est pas affichée (celui de l'ancienne vue) */
+dire: function (t) { toast(t, true); },
+groupe: function () { return lib.filter(function (e) { return entryType(e) === 'pj'; }); },   /* personnages joueurs (Bénédiction) */
+lib: function () { return lib; }, lieuGroupe: function () { return grpVille; }, chargesProposees: migChProp,
+S: function () { return S; }, role: function () { return role; }, isOwner: function () { return isOwner; }, lectureSeule: function () { return roAccess; }, chargement: function () { return !loaded; },
+libCol: function () { return libCol; }, actCol: function () { return actCol; }, entry: myEntry, myC: myC, pvActor: pvActor, byId: byId, byLib: libById, players: function () { return players; }, libSave: function (e) { return libSave(e); },
+aBlanc: function (fn) { var s0 = libSave; libSave = function () { return 'ok'; }; try { return fn(); } finally { libSave = s0; } },
+surRendu: function (fn) { var r0 = renderPlayer; renderPlayer = function () { var r = r0.apply(this, arguments); try { fn(); } catch (e) { if (window.console) console.error(e); } return r; }; },
+simple: simple, canJoin: canJoin, send: sendAction, pvClic: pvOnClick, statut: function () { return { pending: pv.pending, msg: pv.msg, err: pv.err }; },
+tkOK: tkOK, tkMod: tkMod, tkUse: tkUse, tkSlots: tkSlots, tkRes: tkRes, tkHD: tkHD, tkW: tkW, tkRest: tkRest, tkCast: tkCast, tkClick: tkClick, capList: capList, capLeft: capLeft, capWhy: capWhy, capUse: capUse,
+classesFromX: classesFromX, shOf: shOf, shGet: shGet, shLevel: shLevel, shPb: shPb, shAbs: shAbs, shSvOf: shSvOf, shCasters: shCasters, ABIL: ABIL, SKILLS: SH_SK, abNom: function (k) { return SH_AB[k] || k; },
+atksRaw: atksRaw, arModel: arModel, parseDmg: parseDmg, critMin: function (c, e) { return critMin(c || { kind: 'pj', libId: e.id }); },
+mesSorts: pvMySpells, spell: spByEn, spellKind: spellKind, spellAb: spellAb, castFor: castFor,
+parties: function (r, slot, cf) { var sv = cast; cast = cf; try { return spellParts(r, slot); } finally { cast = sv; } },
+sorted: sorted, ecoOf: ecoOf, durOf: durOf, cdesc: cdesc, healthWord: healthWord,
+mesObjets: pmiMine, migObj: migObj, migNm: migNm, miParas: miParas, rarete: function (mk) { return MIR[mk] || mk || ''; }, harmoniser: pmiHarm, harmoniserMsg: function () { return pmi.msg || ''; },
+mesNotes: function () { return nSorted(notes.filter(nMine)); }, categories: function () { return NOTE_CATS; }, effacerNote: nDelete, histoire: pvStoryList,
+noter: function (titre, texte, cat, e, id) {
+id = id || 'n' + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
+var rec = { id: id, who: myViewer || '', pname: e.name, pid: pv.pid || '', title: titre, text: texte, cat: cat, pin: false, at: Date.now() };
+var p = nSave(rec); renderPvNotes();
+/* refusée : on la retire de la liste, sinon un envoi suivant la ferait réapparaître */
+return { id: id, fin: p.then(function (m) { if (m && notes.indexOf(rec) >= 0) { notes.splice(notes.indexOf(rec), 1); renderPvNotes(); } return m; }) };
+},
+extra: function () { var c = myC(); return c ? extraAtk(c) : 1; }, exhOn: function () { return rlOn('exh'); },
+alea: d, partageJets: function () { var b = $('pvdshare'); return !b || b.checked; },
+allerFiche: function (id) { if (id === 'combat') { pvtGo('jouer'); return; } try { pvtGoSec(id); } catch (e0) { /* ignoré */ } var b = $(id); if (b && b.tagName === 'DETAILS') b.open = true; try { if (b) b.scrollIntoView({ block: 'start' }); } catch (e1) { /* ignoré */ } }
+};
+try { window.tylNV.boot(pontNV); } catch (e) { if (window.console) console.error(e); }
+}
 initStorage();
 })();

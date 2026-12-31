@@ -148,7 +148,158 @@
     };
   }
 
-  var api = { dbName: dbName, LIM: LIM, empty: empty, bytes: bytes, isEmpty: isEmpty, putDoc: putDoc, dropDoc: dropDoc, putImg: putImg, dropImg: dropImg, addRm: addRm, takeRm: takeRm, order: order, encode: encode, decode: decode, store: store, FULL: FULL };
+  /* ---------- UN SEUL onglet écrit : un verrou par compte et par navigateur ----------
+     1) Web Locks : le navigateur le libère tout seul si l'onglet ferme ou plante.
+     2) Sinon, bail daté dans localStorage : battement chaque seconde, expiration (6 s ; 120 s si l'onglet a dit que tout n'est PAS gardé sur l'appareil).
+     3) Si rien n'est possible : mode « none », le verrou est toujours accordé (on ne bloque jamais une joueuse seule).
+     L'onglet qui a la main pose TOUJOURS un bail, même avec Web Locks : un onglet en mode bail le voit.
+     Web Locks présent mais muet : on attend (« Vérification… ») ; au bout de 4 s, main PROVISOIRE seulement si aucun bail d'un autre n'est en cours ; sa réponse tardive est toujours traitée.
+     h.losing() : on va perdre la main mais on peut encore écrire ce qu'on a.
+     h.granted() : le verrou demandé par wait() est arrivé. h.lost() : il nous a été retiré. h.message(m) : message d'un autre onglet. h.queue() : la file a changé ailleurs. */
+  var BEAT = 1000, POLL = 500, LEASE = 6000, LEASE_UNSAFE = 120000, SLOW = 1500, GIVEUP = 4000, SKEW = 2000;
+  function lock(uid, h) {
+    var name = 'tyl-livre-' + uid, leaseKey = 'tyl-livre-lock-' + uid, ownKey = 'tyl-livre-own-' + uid, msgKey = 'tyl-livre-msg-' + uid;
+    var me = Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+    var held = false, safe = true, token = '', grant = 0, free = null, ctl = null, pollT = 0, beatT = 0, seq = 0, mode = 'none', dead = false, how = '', mute = false;
+    try { mode = root.navigator && root.navigator.locks && typeof root.navigator.locks.request === 'function' ? 'locks' : 'lease'; } catch (e) { mode = 'lease'; }
+    function get(k) { try { return root.localStorage.getItem(k); } catch (e) { return null; } }
+    function set(k, v) { try { root.localStorage.setItem(k, v); return true; } catch (e) { return false; } }
+    function del(k) { try { root.localStorage.removeItem(k); } catch (e) { /* ignoré */ } }
+    function lease() { var r = null; try { r = JSON.parse(get(leaseKey) || 'null'); } catch (e) { r = null; } return isObj(r) && typeof r.id === 'string' ? r : null; }
+    /* un bail daté du futur (horloge reculée) ne compte pas */
+    function leaseFree() { var r = lease(), age; if (!r || r.id === me) return true; age = Date.now() - r.ts; return !(age >= -SKEW && age < (r.safe === false ? LEASE_UNSAFE : LEASE)); }
+    function beat() { return set(leaseKey, JSON.stringify({ id: me, ts: Date.now(), safe: safe })); }
+    /* by : « web » (Web Locks fait foi) ou « lease » (le bail fait foi : on le revérifie à chaque écriture) */
+    function hold(by) {
+      var g = ++grant;
+      held = true; how = by; token = me + ':' + g; set(ownKey, token);
+      clearInterval(beatT);
+      beat(); beatT = setInterval(function () { if (holds()) beat(); }, BEAT);
+      return g;
+    }
+    function lose() { if (!held) return; held = false; clearInterval(beatT); free = null; setTimeout(function () { if (!dead) h.lost(); }, 0); }
+    /* Vérifié à CHAQUE écriture : en bail, un autre onglet a pu prendre la suite pendant que celui-ci était gelé. */
+    function holds() {
+      var r, o;
+      if (!held) return false;
+      if (how === 'lease' && mode !== 'none') { r = lease(); o = get(ownKey); if ((r && r.id !== me) || (o !== null && o !== token)) { lose(); return false; } }
+      return true;
+    }
+    function none(cb) { mode = 'none'; hold('none'); cb(true); }
+    function claim(cb) {
+      if (!leaseFree()) { cb(false); return; }
+      if (!beat()) { none(cb); return; }   /* stockage inutilisable */
+      setTimeout(function () {   /* deux onglets ont pu écrire en même temps : le dernier écrit l'emporte */
+        var r = lease();
+        if (dead) return;
+        if (r && r.id !== me) { cb(false); return; }
+        hold('lease'); cb(true);
+      }, 60);
+    }
+    function keep() { return new Promise(function (res) { free = res; }); }
+    /* cb(true) : accordé maintenant ; cb(false) : un autre onglet l'a. slow() : la réponse tarde. */
+    function acquire(cb, slow) {
+      var said = null, g = 0, t1, t2;
+      if (holds()) { cb(true); return; }
+      if (mode === 'none') { none(cb); return; }
+      if (mode === 'lease') { claim(cb); return; }
+      function decide(v) { said = v; clearTimeout(t1); clearTimeout(t2); setTimeout(function () { if (!dead) cb(v); }, 0); }
+      function giveUp() {
+        if (said !== null || dead) return;
+        mute = true;
+        if (!leaseFree()) { decide(false); return; }
+        if (!beat()) mode = 'none';
+        hold(mode === 'none' ? 'none' : 'lease'); decide(true);
+      }
+      /* il n'a PAS répondu : on n'abandonne pas Web Locks ; une erreur, elle, est une réponse (stockage en bac à sable) */
+      function broken() { if (said !== null || dead) return; clearTimeout(t1); clearTimeout(t2); said = false; mode = 'lease'; claim(cb); }
+      t1 = setTimeout(function () { if (said === null && !dead && slow) slow(); }, SLOW);
+      t2 = setTimeout(giveUp, GIVEUP);
+      try {
+        root.navigator.locks.request(name, { ifAvailable: true }, function (l) {
+          mute = false;
+          if (dead) return undefined;
+          if (said === null) {
+            if (!l) { decide(false); return undefined; }
+            g = hold('web'); decide(true); return keep();
+          }
+          /* réponse TARDIVE */
+          if (!l) { if (held && how === 'lease') { h.losing(); lose(); } return undefined; }   /* un autre a le verrou : on lui laisse la main */
+          if (held) { if (how !== 'lease') return undefined; how = 'web'; g = grant; return keep(); }
+          if (said === false && leaseFree()) { g = hold('web'); setTimeout(function () { h.granted(); }, 0); return keep(); }
+          return undefined;
+        }).then(null, function () { if (g) { if (g === grant) lose(); } else broken(); });
+      } catch (e) { broken(); }
+    }
+    /* Demande Web Locks : take() dit si on le garde ; then() après l'avoir pris. */
+    function request(opts, take, then, failed) {
+      var g = 0;
+      try {
+        root.navigator.locks.request(name, opts, function (l) {
+          mute = false;
+          if (dead || !l || !take()) return undefined;
+          g = hold('web');
+          var p = keep();
+          setTimeout(then, 0);
+          return p;
+        }).then(null, function () { if (g) { if (g === grant) lose(); } else if (failed) failed(); });
+      } catch (e) { if (failed) failed(); }
+    }
+    function stopWait() { clearInterval(pollT); pollT = 0; if (ctl) { try { ctl.abort(); } catch (e) { /* ignoré */ } ctl = null; } }
+    function poll() {
+      clearInterval(pollT);
+      pollT = setInterval(function () { if (!leaseFree()) return; clearInterval(pollT); pollT = 0; claim(function (ok) { if (ok) { stopWait(); h.granted(); } else poll(); }); }, POLL);
+    }
+    function wait() {
+      var c, o = {};
+      stopWait();
+      if (held || dead) return;
+      if (mode === 'locks') {
+        c = root.AbortController ? new root.AbortController() : null; ctl = c; if (c) o.signal = c.signal;
+        request(o, function () { if (held || ctl !== c) return false; ctl = null; clearInterval(pollT); pollT = 0; return true; }, function () { h.granted(); }, null);
+        if (!mute) return;   /* Web Locks muet : on surveille aussi le bail */
+      }
+      poll();
+    }
+    /* Prendre la main APRÈS que l'autre onglet a dit avoir tout enregistré et cédé (jamais sans sa réponse). */
+    function steal(cb) {
+      stopWait();
+      if (holds()) return;
+      if (mode !== 'locks' || mute) { hold(mode === 'none' ? 'none' : 'lease'); cb(); return; }
+      request({ steal: true }, function () { return true; }, cb, function () { wait(); });
+    }
+    function release() {
+      var f = free, r;
+      if (!held) return;
+      held = false; grant++; free = null; clearInterval(beatT);
+      r = lease(); if (r && r.id === me) del(leaseKey);
+      if (f) f();
+    }
+    function onStorage(ev) {
+      var m = null, k = ev && ev.key;
+      if (dead || typeof k !== 'string') return;
+      if (k === msgKey) {
+        try { m = JSON.parse(ev.newValue || 'null'); } catch (e) { m = null; }
+        if (isObj(m) && m.from !== me && (!m.to || m.to === me)) h.message(m);
+      } else if (k.indexOf('tyl-livre-q-' + uid) === 0 || k === PAGE_PREFIX + uid || k === SOM_PREFIX + uid) h.queue();
+    }
+    if (root.addEventListener) root.addEventListener('storage', onStorage);
+    return {
+      uid: String(uid), holds: holds, acquire: acquire, wait: wait, stopWait: stopWait, steal: steal, release: release,
+      mode: function () { return mode; },
+      /* la page part pour de bon : en bail, le successeur n'attend pas l'expiration (Web Locks le fait tout seul) */
+      drop: function () { var r = lease(); if (r && r.id === me) del(leaseKey); },
+      /* déconnexion : plus de battement (le site efface les clés, on ne les réécrit pas) */
+      quiet: function () { clearInterval(beatT); },
+      /* personne n'a tenu le verrou depuis notre dernière prise ? (retour du cache arrière) */
+      unchanged: function () { var o = get(ownKey); return o === null || o === token; },
+      setSafe: function (v) { if (safe === !!v) return; safe = !!v; if (holds()) beat(); },
+      send: function (m) { m.from = me; m.ts = Date.now(); m.n = ++seq; set(msgKey, JSON.stringify(m)); },
+      destroy: function () { stopWait(); release(); dead = true; if (root.removeEventListener) root.removeEventListener('storage', onStorage); }
+    };
+  }
+
+  var api = { lock: lock, dbName: dbName, LIM: LIM, empty: empty, bytes: bytes, isEmpty: isEmpty, putDoc: putDoc, dropDoc: dropDoc, putImg: putImg, dropImg: dropImg, addRm: addRm, takeRm: takeRm, order: order, encode: encode, decode: decode, store: store, FULL: FULL };
   if (typeof module === 'object' && module && module.exports) module.exports = api;
   if (root) root.tylLivreFile = api;
 })(typeof window !== 'undefined' ? window : this);

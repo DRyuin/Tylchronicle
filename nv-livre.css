@@ -1,0 +1,86 @@
+/* nv-livre.css : le petit livre de la Saga (#nv) et l'habillage du plein écran (.nv-lv posé sur l'éditeur de livre.js). Rien ne s'applique à l'ancienne vue. */
+#nv .nv-livre{position:relative;max-width:460px;margin:0 auto;padding:12px 14px 16px;background:#6b3518 url(nv-img/cuir.jpg) 0 0/100% 100%;border-radius:5px 9px 9px 5px;box-shadow:0 14px 26px rgba(0,0,0,.7)}
+#nv .nv-feuille{position:relative;aspect-ratio:4/5;margin-right:7px;cursor:zoom-in;touch-action:pan-y;perspective:1400px;background:#e6d2a6 url(nv-img/parchemin.jpg) 0 0/100% 100%;box-shadow:3px 0 0 #b59b6c,5px 1px 0 #7c6238,7px 2px 0 #b59b6c,9px 3px 0 #7c6238;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#nv .nv-feuille canvas{position:absolute;left:0;top:0;width:100%;height:100%}
+#nv .nv-mot{position:absolute;left:8%;right:8%;top:38%;text-align:center;color:#2b170a;font:700 1.25rem/1.3 Caveat,"Segoe Print",cursive}
+#nv canvas.nv-vol{z-index:3;pointer-events:none;transform-origin:0 50%;background:#e6d2a6 url(nv-img/parchemin.jpg) 0 0/100% 100%;animation:nv-vol .7s cubic-bezier(.45,.05,.4,1) forwards}
+#nv canvas.nv-vol.nv-arr{animation-name:nv-arr}
+@keyframes nv-vol{85%{opacity:1}to{transform:rotateY(-104deg);filter:brightness(.5);opacity:0}}
+@keyframes nv-arr{0%{opacity:0}30%{opacity:1}to{transform:none;opacity:0}}
+#nv button.nv-grand{position:absolute;right:-8px;bottom:-10px;z-index:4;width:48px;height:48px;min-height:48px;padding:0;display:grid;place-items:center;border-radius:50%;background:#1a0e07;border:2px solid #c98a45;color:#ffe2b4;box-shadow:0 4px 10px #000}
+#nv .nv-ptitre{text-align:center;margin-bottom:8px;overflow-wrap:anywhere;font-family:Metamorphous,Georgia,serif}
+#nv .nv-tourne{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:10px;margin-top:14px}
+#nv button.nv-fl{width:48px;height:48px;padding:0;display:grid;place-items:center}
+#nv .nv-pno{min-width:7rem;text-align:center}
+#nv .nv-neuf{display:flex;gap:6px;justify-content:center;max-width:460px;margin:8px auto 0}
+#nv .nv-neuf button{flex:1 1 0;display:flex;align-items:center;justify-content:center;gap:4px;padding:4px 1px;line-height:1.1;font-size:min(.93rem,5.4vw);flex-wrap:wrap;overflow-wrap:anywhere}
+#nv .nv-neuf svg.nv-i{width:20px;height:20px}
+#nv .nv-retry{display:block;margin:12px auto 0}
+#nv .nv-coms p{margin-top:8px;padding:6px 10px;border-left:3px solid var(--nv-act);background:var(--nv-key);white-space:pre-wrap;overflow-wrap:anywhere}
+
+/* ---------------- plein écran ---------------- */
+.nv-lv#lvOv{--bg:#120a06;--surface:#1e1009;--surface-2:#180c06;--ink:#f6ead6;--muted:#d3bd9d;--line:rgba(255,205,145,.34);--line-strong:#d3bd9d;--primary:#f39a3d;--on-primary:#1f0d02;--brass:#f39a3d;--brass-ink:#ffd9a8;--brass-soft:#3a2410;--bad:#ff8a73;--soft:0 6px 18px rgba(0,0,0,.6);--font-display:Metamorphous,Georgia,serif;--font-body:"Alegreya Sans","Segoe UI",system-ui,sans-serif;color-scheme:dark;background:linear-gradient(rgba(12,6,3,.8),rgba(12,6,3,.8)),url(nv-img/halle.jpg) 50% 60%/cover,#120a06}
+.nv-lv#lvOv .nv-i{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.nv-lv#lvOv .lv-btn{background:rgba(38,20,10,.92);border-radius:5px}
+.nv-lv#lvOv .lv-btn[aria-pressed="true"],.nv-lv#lvOv .lv-btn.on,.nv-lv#lvOv .lv-btn.go{background:var(--primary);color:var(--on-primary)}
+
+/* barre d'icônes : une ligne (elle défile si elle ne tient pas) */
+.nv-lv#lvOv .nv-lv-bar{flex:none;display:flex;gap:3px;align-items:center;overflow-x:auto;overflow-y:hidden;padding:6px 4px;background:linear-gradient(rgba(20,10,5,.82),rgba(20,10,5,.82)),url(nv-img/bois.jpg);scrollbar-width:thin;overscroll-behavior:contain}
+.nv-lv#lvOv .nv-lv-bar .lv-btn{flex:none;width:44px;min-width:44px;height:44px;padding:0;gap:0}
+.nv-lv#lvOv .nv-lv-bar .lv-btn>span:not(.lv-cur){display:none}
+.nv-lv#lvOv #lvUndo,.nv-lv#lvOv #lvRedo,.nv-lv#lvOv #lvPrev,.nv-lv#lvOv #lvNext{font-size:0}
+.nv-lv#lvOv .lv-btn[hidden]{display:none}
+.nv-lv#lvOv .lv-btn.nv-encre{background:#e6d7b0;border:2px solid transparent}
+.nv-lv#lvOv .lv-btn.nv-encre::before{content:"";width:22px;height:22px;border-radius:50%;background:var(--nv-encre)}
+.nv-lv#lvOv .lv-btn.nv-encre[aria-pressed="true"]{background:#fff3cf;border:3px solid #f39a3d;box-shadow:0 0 0 1px #1f0d02 inset}
+.nv-lv#lvOv[data-ro="1"] .nv-lv-bar [data-lv-tool],.nv-lv#lvOv[data-ro="1"] .nv-encre,.nv-lv#lvOv[data-ro="1"] #lvUndo,.nv-lv#lvOv[data-ro="1"] #lvRedo,.nv-lv#lvOv[data-ro="1"] #lvImgBtn,.nv-lv#lvOv[data-ro="1"] #lvColorBtn,.nv-lv#lvOv[data-ro="1"] .nv-lv-neuf{display:none}
+.nv-lv#lvOv .lv-tools,.nv-lv#lvOv #lvGPen:not(:has(button:not([hidden]))),.nv-lv#lvOv .lv-hist{display:none}
+
+/* ligne d'état : avis et enregistrement */
+.nv-lv#lvOv .lv-top{background:transparent;border:0;padding:2px 10px;justify-content:center}
+.nv-lv#lvOv .lv-name{display:none}
+.nv-lv#lvOv .lv-save{flex:0 1 auto;text-align:center}
+.nv-lv#lvOv .lv-notice{background:transparent;border:0;color:var(--muted);padding:0 10px 2px}
+
+/* page : le livre, puis les options, les flèches, les deux pages neuves */
+.nv-lv#lvOv .lv-stage{order:2;background:transparent;min-height:120px}
+.nv-lv#lvOv .lv-combar{order:0;background:transparent;border:0;text-align:center}
+.nv-lv#lvOv .lv-companel{order:1}
+.nv-lv#lvOv .lv-opts{order:3;background:transparent;border:0;justify-content:center;min-height:0;padding:4px 8px}
+.nv-lv#lvOv .lv-colors{order:4;justify-content:center;background:var(--surface)}
+.nv-lv#lvOv .lv-nav{order:5;background:transparent;border:0;justify-content:center}
+.nv-lv#lvOv .lv-ptitle{flex:0 1 16rem;background:rgba(26,14,7,.92)}
+.nv-lv#lvOv .lv-nav .lv-btn{width:48px;height:48px;padding:0}
+.nv-lv#lvOv .nv-lv-neuf{order:6;display:flex;gap:6px;justify-content:center;padding:2px 8px}
+.nv-lv#lvOv .nv-lv-neuf .lv-btn{flex:1 1 0;max-width:15rem;font-weight:700;padding:0 6px}
+.nv-lv#lvOv .nv-lv-aide{order:7;margin:0;padding:4px 14px 8px;text-align:center;color:var(--muted);font-size:14px}
+.nv-lv#lvOv .lv-index{background:rgba(12,6,3,.7)}
+.nv-lv#lvOv #lvComBtn::before,.nv-lv#lvOv #lvComBtn::after{content:none}
+.nv-lv#lvOv[data-kb="1"] .nv-lv-neuf,.nv-lv#lvOv[data-kb="1"] .nv-lv-aide{display:none}
+@media (max-height:620px){.nv-lv#lvOv .nv-lv-aide{display:none}}
+
+.nv-lv#lvOv #lvColorBtn{background:#e6d7b0}
+.nv-lv#lvOv .lv-cur{width:24px;height:24px;border:2px solid #1f0d02}
+/* barre plus longue que l'écran : le bord droit s'estompe pour dire qu'elle défile */
+@media (max-aspect-ratio:11/10) and (max-width:759px){.nv-lv#lvOv .nv-lv-bar{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),rgba(0,0,0,.25));mask-image:linear-gradient(90deg,#000 calc(100% - 28px),rgba(0,0,0,.25));scroll-padding-right:32px}}
+
+/* écran large : la barre en colonne à gauche */
+@media (min-aspect-ratio:11/10){
+  .nv-lv#lvOv{padding-left:60px}
+  .nv-lv#lvOv .nv-lv-bar{position:absolute;left:0;top:0;bottom:0;width:60px;flex-direction:column;overflow-x:hidden;overflow-y:auto;padding:6px 7px;gap:4px}
+  .nv-lv#lvOv .lv-msg{left:70px}
+  .nv-lv#lvOv .nv-lv-aide{display:none}
+}
+/* écran large et bas : les flèches et les pages neuves sur la même ligne, pour laisser la hauteur à la page */
+@media (min-aspect-ratio:11/10) and (min-width:760px){
+  .nv-lv#lvOv .lv-view:not(.lv-index):not([hidden]){display:grid;grid-template-columns:1fr auto auto 1fr;grid-template-rows:auto auto minmax(0,1fr) auto auto auto}
+  .nv-lv#lvOv .lv-combar{grid-area:1/1/2/5}
+  .nv-lv#lvOv .lv-companel{grid-area:2/1/3/5}
+  .nv-lv#lvOv .lv-stage{grid-area:3/1/4/5}
+  .nv-lv#lvOv .lv-opts{grid-area:4/1/5/5}
+  .nv-lv#lvOv .lv-colors{grid-area:5/1/6/5}
+  .nv-lv#lvOv .lv-nav{grid-area:6/2/7/3}
+  .nv-lv#lvOv .nv-lv-neuf{grid-area:6/3/7/4;align-items:center}
+  .nv-lv#lvOv .nv-lv-neuf .lv-btn{flex:none;min-height:48px;padding:0 14px}
+}
+@media (prefers-reduced-motion:reduce){#nv canvas.nv-vol{display:none}}

@@ -77,6 +77,36 @@
     return c;
   }
 
+  /* ---------- stylet : pression rendue par l'épaisseur ----------
+     La base (022) refuse tout champ en plus : un geste est découpé en traits de trois épaisseurs, qui partagent un préfixe d'identifiant « zp » + 4 caractères
+     (la gomme et le déplacement les traitent comme UN geste). Au plus 8 morceaux ; page déjà chargée = un seul trait d'épaisseur moyenne. */
+  var PRS_K = [0.6, 1, 1.5], PRS_MAX = 8, GESTE_RE = /^zp[a-z0-9]{6}$/;
+  function niveau(p) { p = +p; if (!(p > 0)) return 1; return p < 0.3 ? 0 : p > 0.7 ? 2 : 1; }
+  function memeGeste(a, b) { return a === b || (GESTE_RE.test(a) && GESTE_RE.test(b) && a.slice(0, 6) === b.slice(0, 6)); }
+  function morceaux(niv, min) {
+    var r = [], i, n, x;
+    for (i = 0; i < niv.length; i++) if (!r.length || r[r.length - 1][1] !== niv[i]) r.push([i, niv[i]]);
+    for (i = 0; i < r.length && r.length > 1;) {
+      n = (i + 1 < r.length ? r[i + 1][0] : niv.length) - r[i][0];
+      if (n >= min) { i++; continue; }
+      if (i === 0) { r[1][0] = 0; r.shift(); } else r.splice(i, 1);
+    }
+    for (x = r.length - 1; x > 0; x--) if (r[x][1] === r[x - 1][1]) r.splice(x, 1);
+    return r;
+  }
+  function epais(th, n) { return Math.round(Math.max(0.002, Math.min(0.03, th * PRS_K[n])) * 10000) / 10000; }
+  /* pts : [[x,y]…], prs : pression de chaque point ; page : pour les plafonds (null = aperçu pendant le geste). Rend une liste de traits. */
+  function traitsPression(pts, prs, color, th, ar, page) {
+    var niv = pts.map(function (p, i) { return niveau(prs[i]); }), min = 4, r = morceaux(niv, min), base, i, somme = 0;
+    while (r.length > PRS_MAX) { min *= 2; r = morceaux(niv, min); }
+    if (page && page.els.length + r.length > LIM.els - 60) { for (i = 0; i < niv.length; i++) somme += niv[i]; r = [[0, Math.round(somme / niv.length)]]; }
+    base = 'zp' + newId().slice(0, 4);
+    return r.map(function (m, k) {
+      var fin = k + 1 < r.length ? r[k + 1][0] + 1 : pts.length;   /* un point commun : pas de trou */
+      return BM.strokeFromPoints(pts.slice(m[0], fin), color, epais(th, m[1]), ar, r.length > 1 ? base + (k < 10 ? '0' : '') + k : null);
+    });
+  }
+
   /* ---------- page ---------- */
   function normPage(raw, id) {
     var els = [], seen = {}, i, e, c, src;
@@ -232,7 +262,7 @@
     return out;
   }
 
-  var api = { sendDelay: sendDelay, delDelay: delDelay, LIM: LIM, FONDS: FONDS, FOND_NOM: FOND_NOM, MOTIFS: MOTIFS, TH: TH, FS: FS, COVER_N: COVER_N, newId: newId, cleanTitle: cleanTitle, cleanTitleLive: cleanTitleLive, isFond: isFond, dbBytes: dbBytes,
+  var api = { traitsPression: traitsPression, memeGeste: memeGeste, sendDelay: sendDelay, delDelay: delDelay, LIM: LIM, FONDS: FONDS, FOND_NOM: FOND_NOM, MOTIFS: MOTIFS, TH: TH, FS: FS, COVER_N: COVER_N, newId: newId, cleanTitle: cleanTitle, cleanTitleLive: cleanTitleLive, isFond: isFond, dbBytes: dbBytes,
     normEl: normEl, imgName: imgName, isImgName: isImgName, imgRefs: imgRefs, orphans: orphans, placeImg: placeImg, canAddBookImg: canAddBookImg, counts: counts, countPts: countPts, normPage: normPage, newPage: newPage, canAdd: canAdd, pageFits: pageFits, pageOut: pageOut,
     normSommaire: normSommaire, newSommaire: newSommaire, indexOf: indexOf, canAddPage: canAddPage, addPage: addPage, removePage: removePage, movePage: movePage,
     setPageTitle: setPageTitle, touchPage: touchPage, setBookTitle: setBookTitle, setCover: setCover, rank: rank, bookTitle: bookTitle, pageLabel: pageLabel, fold: fold, search: search };

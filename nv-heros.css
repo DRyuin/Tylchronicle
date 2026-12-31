@@ -1,0 +1,42 @@
+/* nv-heros.css : armes, capacités, dés, derniers jets. Tout sélecteur commence par #nv. */
+#nv .nv-arme .nv-acts button{flex:1 0 auto;max-width:100%}
+#nv .nv-armes .nv-ouvre{margin-top:8px}
+#nv .nv-critnote{margin-top:6px;font-weight:800;color:var(--nv-act)}
+#nv button.nv-dmg.nv-crit{border:2px dashed var(--nv-act);font-weight:800}
+
+#nv .nv-res .nv-pips{justify-content:flex-end}
+#nv .nv-cpt button.nv-pm{width:44px;height:44px}
+#nv .nv-cpt .nv-n{min-width:3.6rem;text-align:center;font-weight:800;font-size:1.15rem}
+#nv button.nv-souffle{flex:1 0 100%}
+#nv .nv-repos{margin-top:8px}
+#nv .nv-repos button{flex:1 1 8rem}
+#nv .nv-conf{margin-top:8px;padding:10px 12px;border:2px solid var(--nv-act);border-radius:5px;background:var(--nv-shade)}
+#nv .nv-conf .nv-acts{margin-top:8px}
+#nv .nv-conf button{flex:1 1 auto}
+
+#nv .nv-ab{display:grid;grid-template-columns:minmax(min-content,1.25fr) minmax(44px,1fr) minmax(44px,1fr);gap:5px 6px;align-items:center}
+#nv .nv-abn{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 5px;line-height:1.15;overflow-wrap:normal}
+#nv .nv-abn small{font-size:.95rem;color:var(--nv-soft);white-space:nowrap;overflow-wrap:normal}
+#nv .nv-ab .nv-h{font-size:.95rem;color:var(--nv-soft);text-align:center;overflow-wrap:anywhere}
+#nv .nv-ab button{font-size:min(1.15rem,7vw);padding:4px 0}
+#nv .nv-ab button.nv-pro,#nv .nv-sk button.nv-pro{border:3px solid var(--nv-act)}
+#nv .nv-leg{font-size:1rem;margin-top:8px}
+#nv button.nv-init{width:100%;display:flex;justify-content:space-between;align-items:center;margin-top:8px}
+#nv .nv-sec h3{margin:14px 0 8px}
+#nv .nv-sk{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,8.9rem),1fr));gap:5px}
+#nv .nv-sk button{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0 6px;font-weight:500;text-align:left;padding:4px 8px}
+#nv .nv-skn{display:flex;flex-direction:column;overflow-wrap:anywhere}
+#nv .nv-skv{margin-left:auto}
+#nv .nv-sk button.nv-pro{font-weight:800}
+#nv .nv-sk button.nv-expert{border:5px double var(--nv-act);font-weight:800;padding:2px 6px}
+#nv .nv-exp{font-size:.8rem;line-height:1;font-weight:700;font-style:italic}
+/* téléphone : toujours deux colonnes de compétences */
+@media (max-width:759px){#nv .nv-sk{grid-template-columns:repeat(2,minmax(0,1fr))}#nv .nv-sk button{font-size:1rem;padding-left:7px;padding-right:7px}}
+@media (max-width:359px){#nv .nv-ab{grid-template-columns:minmax(min-content,1.3fr) minmax(44px,1fr) minmax(44px,1.15fr);gap:5px 3px}#nv .nv-abn{font-size:.95rem}#nv .nv-ab .nv-h{font-size:min(.8rem,3.6vw)}#nv .nv-sk button{font-size:.95rem;padding-left:5px;padding-right:5px}}
+
+#nv .nv-log summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:10px;list-style:none}
+#nv .nv-log summary::-webkit-details-marker{display:none}
+#nv .nv-log summary::before{content:"";width:9px;height:9px;flex:none;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(-45deg)}
+#nv .nv-log[open] summary::before{transform:rotate(45deg)}
+#nv .nv-log li{display:flex;justify-content:space-between;gap:10px;padding:5px 0;overflow-wrap:anywhere}
+#nv .nv-log li+li{border-top:1px solid var(--nv-cut)}

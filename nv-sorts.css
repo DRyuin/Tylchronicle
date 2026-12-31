@@ -1,0 +1,54 @@
+/* nv-sorts.css : lieux « Sorts » et « Sac » de la nouvelle vue. Tout sélecteur commence par #nv. */
+#nv .nv-so-lanceur{margin:0 0 4px}
+#nv .nv-so-classe{color:var(--nv-soft)}
+#nv .nv-so-empl{display:flex;align-items:center;gap:6px}
+#nv .nv-so-empl>b{flex:0 0 5.2rem}
+#nv .nv-so-empl .nv-pips{flex:1 1 0}
+
+#nv .nv-so-cherche{display:block;margin:0 0 6px}
+#nv .nv-so-cherche input{width:100%}
+#nv button.nv-so-decks{margin:0 0 4px}
+#nv h3.nv-so-grp{margin:10px 0 2px;font-size:1rem;color:var(--nv-soft);overflow-wrap:anywhere}
+#nv .nv-so-sort{padding:4px 0}
+#nv .nv-so-rang{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
+#nv button.nv-so-tete{flex:1 1 9rem;display:flex;gap:10px;align-items:center;text-align:left;border-color:transparent;background:none;padding:3px 0;font-weight:500}
+#nv button.nv-so-tete:hover{border-color:var(--nv-keyb)}
+#nv .nv-so-vg{flex:none;width:46px;height:46px}
+#nv .nv-so-txt{flex:1 1 0;display:block;overflow-wrap:anywhere;line-height:1.3}
+#nv .nv-so-txt b{display:block;font-size:1.1rem}
+#nv .nv-so-txt span{display:block;font-size:1rem}
+#nv .nv-so-rang .nv-acts{margin-left:auto}
+#nv button.nv-so-vide{opacity:.6}
+#nv .nv-so-niv{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:4px 0}
+#nv .nv-so-niv button[aria-pressed=true],#nv .nv-ob button[aria-pressed=true]{background:var(--nv-act);color:var(--nv-onact);border-color:transparent}
+#nv .nv-so-avis,#nv .nv-so-cours{display:flex;flex-direction:column;gap:6px;margin:4px 0;padding:8px 10px;border:1px solid var(--nv-keyb);border-radius:5px;background:var(--nv-key)}
+#nv .nv-so-avis{border-color:var(--nv-act)}
+#nv .nv-so-avis button{align-self:stretch;overflow-wrap:anywhere}
+#nv .nv-so-note{font-weight:700}
+#nv .nv-so-desc{padding:4px 0 8px;max-width:62ch;overflow-wrap:anywhere}
+#nv .nv-so-pre{white-space:pre-line;margin-top:6px}
+
+#nv .nv-bo{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#nv button.nv-bo-piece{display:grid;justify-items:center;padding:8px 2px;line-height:1.15;overflow-wrap:anywhere}
+#nv .nv-bo-piece b{font-size:1.5rem}
+#nv button.nv-bo-piece[aria-expanded=true]{border:2px solid var(--nv-act)}
+#nv button.nv-bo-autres{margin-top:8px;border-color:transparent;background:none;color:var(--nv-soft);text-decoration:underline}
+#nv .nv-bo-pas{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:8px}
+#nv .nv-bo-pas button{padding:4px 2px}
+#nv .nv-bo-pas input{grid-column:span 2;width:100%;font-weight:700;text-align:center}
+
+#nv .nv-ob+.nv-ob{margin-top:8px;border-top:1px solid var(--nv-cut)}
+#nv .nv-ob-desc{white-space:pre-line}
+#nv .nv-ob-desc.nv-court{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+#nv button.nv-ob-plus{border-color:transparent;background:none;padding:0;text-decoration:underline}
+#nv button.nv-sac-pm{width:44px;height:44px;padding:0;font-size:1.5rem;line-height:1}
+#nv button.nv-sac-fiche{margin-top:10px;width:100%}
+
+#nv .nv-sac-neuf{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0}
+#nv .nv-sac-neuf input{flex:1 1 9rem;width:0}
+#nv .nv-sac-neuf button{flex:none}
+
+/* Bénédiction : choix des cibles */
+#nv .nv-so-qui{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+#nv .nv-so-qui button{min-height:44px;overflow-wrap:anywhere}
+#nv .nv-so-qui button[aria-pressed=true]{background:var(--nv-act);color:var(--nv-onact)}
