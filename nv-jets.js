@@ -102,7 +102,7 @@
       ? 'd20 [' + j.x + (j.y === null ? ']' : ', ' + j.y + '] ' + (j.second ? 'second dé, ' : '') + (j.adv > 0 ? 'avantage' : 'désavantage') + ' → ' + j.garde)
       : j.propres.length ? j.lib + ' [' + valeurs(j.propres) + ']' : String(j.garde);
     j.mods.forEach(function (m) { t += ' ' + signe(m.val) + ' ' + m.nom + (m.des.length ? ' [' + valeurs(m.des) + ']' : ''); });
-    return t + ' = ' + j.total;
+    return t + ' = ' + j.total + (j.source ? ' · ' + j.source : '');
   }
   function texte(j) { return j.nom + ' : ' + j.total + (j.unite === 'Total' ? '' : ' (' + j.unite + ')') + ' · ' + detail(j) + (j.titre ? ' · ' + j.titre.replace(' !', '') : ''); }
   function phrase(j) {
@@ -111,7 +111,7 @@
     var t = (j.titre ? j.titre + ' ' : '') + j.nom + ' : ' + j.total + (j.unite === 'Total' ? '' : ', ' + j.unite) + '. ';
     t += j.genre === 'd20' ? (j.y === null ? 'Dé ' + j.x : (j.adv > 0 ? 'Avec avantage' : 'Avec désavantage') + ', dés ' + j.x + ' et ' + j.y + ', gardé ' + j.garde) : j.propres.length ? 'Dés ' + valeurs(j.propres).replace(/ \+ /g, ', ').replace(/−/g, 'moins ') : 'Valeur ' + j.garde;
     j.mods.forEach(function (m) { t += ', ' + (m.val < 0 ? 'moins ' : 'plus ') + Math.abs(m.val) + ' ' + m.nom; });
-    return t + '.';
+    return t + '.' + (j.message ? ' ' + j.message + '.' : '');
   }
   J.coeur = { lis: lis, de: de, tire: tire, d20: jetD20, second: second, des: jetDes, degats: degats, detail: detail, texte: texte, phrase: phrase, ecole: ecole, effet: effet, ECOLES: ECOLES, TYPES: TYPES, source: function (f) { source = f || null; } };
   if (typeof module !== 'undefined' && module.exports) module.exports = J;
@@ -119,6 +119,7 @@
   /* ---------- journal, critique, envoi ---------- */
   var journal = [], abonnes = [], arme = false, attente = null, DELAI = 8000, VISIBLE = 10000, seq = 0, courant = null, minuteur = 0, panneau = null, ui = null, plaques = [], origine = null;
   J.delai = J.delai || DELAI;
+  if (!J.prochain) J.prochain = function () { var d = NV.d; return d && d.prendreFortune ? d.prendreFortune() : null; };
   J.enVol = false;
   if (!J.envoi) J.envoi = function (t, j) { var d = NV.d; if (d && d.jet) return d.jet(j); };
   J.journal = function () { return journal.map(function (e) { return { nom: e.nom, total: e.total, detail: e.detail, t: e.t }; }); };
@@ -192,7 +193,7 @@
   function plaque(cls, gros, petit) { var p = el('div', 'nv-ch' + (cls ? ' ' + cls : '')); p.appendChild(el('b', '', gros)); p.appendChild(el('small', '', petit)); ui.plaques.appendChild(p); return p; }
   function remplis(j, o) {
     ui.titre.textContent = j.nom;
-    ui.sous.textContent = j.avis ? j.avis : j.illisible ? 'Formule illisible : ' + o.expr : j.genre === 'd20' && j.adv ? (j.titre ? j.titre + ' · ' : '') + (j.adv > 0 ? 'Avec avantage' : 'Avec désavantage') : j.titre;
+    ui.sous.textContent = j.avis ? j.avis : j.message ? (j.titre ? j.titre + ' · ' : '') + j.message : j.illisible ? 'Formule illisible : ' + o.expr : j.genre === 'd20' && j.adv ? (j.titre ? j.titre + ' · ' : '') + (j.adv > 0 ? 'Avec avantage' : 'Avec désavantage') : j.titre;
     ui.annule = typeof o.annulable === 'function' ? o.annulable : null;   /* la fonction défait SON écriture, pas « la dernière » */ ui.bouton.textContent = ui.annule ? 'Annuler' : 'Fermer';
     ui.plaques.textContent = '';
     if (!j.vide && !j.illisible) {
@@ -247,7 +248,15 @@
     var k, p = {}; o = o || {}; for (k in o) p[k] = o[k];
     /* avantage non précisé : le réglage du bandeau de la coque, s'il y en a un */
     if (p.avantage === undefined && J.prendreAvantage) p.avantage = J.prendreAvantage();
+    /* effet d'un objet en attente : une source de plus. Avantage et désavantage, quel qu'en soit le nombre, se compensent. p.sources : celles du combat */
+    var f = J.prochain ? J.prochain() : null, s = p.sources, a, d, message = '';
+    if (f) {
+      a = f.a || (s ? s.a : p.avantage > 0); d = f.d || (s ? s.d : p.avantage < 0);
+      p.avantage = a && d ? 0 : a ? 1 : -1;
+      message = (a && d ? 'Jet normal : avantage et désavantage se compensent' : a ? 'Avec avantage' : 'Avec désavantage') + ' · ' + f.nom;
+    }
     var j = jetD20(p);
+    if (f) { j.message = message; j.source = f.nom; }
     if (j.type === 'attaque') arme = j.bon === 1;
     return part(j, { nom: j.nom, puis: o.puis });
   };
@@ -256,6 +265,7 @@
     o = o || {};
     var j = jetDes(o, arme);
     if (j.crit) arme = false;
+    if (o.dit) j.message = o.dit(j.total);
     j.ecrit = o.ecriture || null;
     var r = part(j, o);
     if (j.ecrit) { suivis.push(j); if (suivis.length > 20) suivis.shift(); }

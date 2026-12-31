@@ -141,7 +141,15 @@
 
   /* ---------------- l'histoire jusqu'ici ---------------- */
   var H = null, ouverts = {};
-  function monteHistoire(box) { H = { box: box, sig: null }; veille(box, peindreHistoire); }
+  function monteHistoire(box) {
+    var racine = box.closest('#nv');
+    H = { box: box, sig: null }; ouverts = {}; veille(box, peindreHistoire);
+    /* quitter la Saga referme tout : un résumé ouvert ne le reste que tant qu'elle est sur la page */
+    if (racine && w.MutationObserver) new w.MutationObserver(function () {
+      if (racine.getAttribute('data-lieu') === 'saga') return;
+      ouverts = {}; [].forEach.call(box.querySelectorAll('details'), function (d) { d.open = false; });
+    }).observe(racine, { attributes: true, attributeFilter: ['data-lieu'] });
+  }
   function peindreHistoire() {
     var l, sig, focus = null;
     if (!H) return;
@@ -151,13 +159,13 @@
     if (H.box.contains(doc.activeElement)) focus = doc.activeElement.parentNode.getAttribute('data-cle');
     vider(H.box);
     if (!l.length) { H.box.appendChild(el('p', 'nv-soft', 'Le MJ n\'a pas encore publié de résumé.')); return; }
-    l.forEach(function (h, i) {
+    l.forEach(function (h) {
       var d = el('details', 'nv-hist'), s = el('summary'), cle = h.titre + '|' + h.date;
       d.setAttribute('data-cle', cle);
       s.appendChild(el('span', 'nv-hist-t', h.titre)); if (h.date) s.appendChild(el('small', 'nv-soft', h.date));
       d.appendChild(s);
       h.texte.split('\n\n').forEach(function (p) { if (p) d.appendChild(el('p', '', p)); });
-      d.open = ouverts.hasOwnProperty(cle) ? ouverts[cle] : i === l.length - 1;   /* le plus récent (le dernier, comme l'ancienne vue) */
+      d.open = !!ouverts[cle];   /* tous fermés à l'arrivée */
       s.addEventListener('click', function () { ouverts[cle] = !d.open; });
       H.box.appendChild(d);
       if (focus === cle) s.focus();

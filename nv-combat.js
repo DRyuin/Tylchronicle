@@ -106,6 +106,7 @@
       manuel = p.avantage === undefined ? (J.prendreAvantage ? J.prendreAvantage() : 0) : p.avantage;
       av = avantage(manuel);
       p.avantage = av ? (av.mode === 'a' ? 1 : av.mode === 'd' ? -1 : 0) : manuel;
+      if (av) p.sources = { a: av.a.length > 0, d: av.d.length > 0 };
       j = d20.call(J, p);
       if (arme && e.combat.commence && monTour(e)) {
         compteAtk(e); atk.n++; garderAtk();
@@ -193,7 +194,7 @@
     r = NV.d.jetContreMort();
     if (!refus(r)) return;
     ui.mortAt = Date.now();
-    mortNat = 'Tu as fait ' + r.nat + (r.benie ? ', Bénédiction comprise' : '') + (r.nat === 20 ? ' : réussite critique !' : r.nat === 1 ? ' : deux échecs.' : r.nat >= 10 ? ' : réussite.' : ' : échec.');
+    mortNat = 'Tu as fait ' + r.nat + (r.benie ? ', Bénédiction comprise' : '') + (r.fortune ? ' (' + r.fortune + ')' : '') + (r.nat === 20 ? ' : réussite critique !' : r.nat === 1 ? ' : deux échecs.' : r.nat >= 10 ? ' : réussite.' : ' : échec.');
     NV.annonce('Jet contre la mort : ' + r.nat, r.note || '');
     repeins();
   }

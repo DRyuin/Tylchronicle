@@ -325,7 +325,6 @@
     add('Chercher', function () { NV.ancienne(viaAncien('pvSrchBtn')); }, !!source('pvSrchBtn'));
     add('Règles de la table', function () { viaAncien('pvRulesBtn')(); surveiller(function () { return !$('rlOv').hidden; }, function () { $('rlOvX').click(); }); }, !!source('pvRulesBtn'));
     add('Progression', function () { viaAncien('pvProgBtn')(); surveiller(function () { return !$('clpOv').hidden; }, function () { $('clpOvX').click(); }); }, !!source('pvProgBtn'));
-    add('Tableau du MJ', ouvrirTableau, !!w.tylBoardPlayer && P().isOwner() === false);
     add('Mes decks', function () { var r = NV.d.ouvrirDecks(); if (!r.ok) NV.annonce(r.raison); }, e.nbDecks > 0);
     add('Mon livre', function () { var r = NV.d.ouvrirLivre(); if (!r.ok) NV.annonce(r.raison); }, !!source('pvLivreBtn'));
     add('Saga : livre, carte, notes', function () { NV.va('saga'); }, !!NV.finDansBarre);   /* en combat, « Fin du tour » a pris la place de Saga dans la barre */
@@ -493,8 +492,9 @@
     if (fn) setTimeout(fn, 0);
   };
   function bouton(la) {
-    var b = $('nv-essai'), bar = $('pbar');
-    if (la && !b && bar) { b = btn('btn', 'Essayer la nouvelle vue', function () { choisir(true); }, 'nv-essai'); bar.appendChild(b); }
+    var b = $('nv-essai'), vue = $('viewPlayer');
+    /* sa propre ligne sous l'en-tête (dans la barre il était écrasé) ; dans #viewPlayer, il disparaît avec elle */
+    if (la && !b && vue) { b = btn('nv-essai-btn', 'Essayer la nouvelle vue', function () { choisir(true); }, 'nv-essai'); vue.insertBefore(b, vue.firstChild); }
     else if (!la && b) b.parentNode.removeChild(b);
   }
   function synchro() {

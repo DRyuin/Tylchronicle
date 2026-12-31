@@ -1694,6 +1694,7 @@ background: radial-gradient(ellipse at 50% 0%, #FFFBF0, transparent 65%), repeat
 .mi-pic { display: block; margin: 0 auto; width: 96px; height: 96px; max-width: 100%; object-fit: cover; border-radius: 50%; box-shadow: 0 0 0 3px #F4EDDC, 0 0 0 4px var(--rc), 0 3px 8px rgba(0,0,0,.25); }
 #miown { margin-bottom: 4px; }
 .mig-stale { flex: 1 1 100%; font-size: .76rem; color: var(--brass-ink); overflow-wrap: anywhere; }
+.mig-chg-afaire { font-size: .82rem; font-weight: 700; color: var(--brass-ink); }
 .mic.r-unk { --rc: #7A7266; }
 .mhd-tog { align-self: flex-start; max-width: 100%; white-space: normal; text-align: left; }
 .mhd { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: var(--surface-2); color: var(--ink); display: flex; flex-direction: column; gap: 6px; min-width: 0; }

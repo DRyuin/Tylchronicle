@@ -33,8 +33,9 @@
 #nv .nv-titres{flex:1 1 0}
 #nv #nv-sous{overflow-wrap:anywhere}
 #nv #nv-cad{position:relative;flex:none;margin:0 8px 6px 0}
-#nv button#nv-por{display:block;position:relative;width:clamp(96px,15vw,168px);aspect-ratio:4/5;border:0;border-radius:50% 50% 5px 5px/38% 38% 5px 5px;padding:7px;background:var(--nv-fr) 50% 0/auto 40px;box-shadow:0 6px 18px #000,0 0 0 2px #2a1408;opacity:1}
-#nv #nv-por img{width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block;background:#1a0e07}
+#nv button#nv-por{display:block;position:relative;width:clamp(96px,15vw,168px);height:clamp(120px,18.75vw,210px);border:0;border-radius:50% 50% 5px 5px/38% 38% 5px 5px;padding:7px;background:var(--nv-fr) 50% 0/auto 40px;box-shadow:0 6px 18px #000,0 0 0 2px #2a1408;opacity:1}
+/* posée en absolu avec des tailles calculées : Safari sur iPhone ne donne pas de hauteur en % aux enfants d'un bouton, la photo débordait du cadre */
+#nv #nv-por img{position:absolute;top:7px;left:7px;width:calc(100% - 14px);height:calc(100% - 14px);max-width:none;object-fit:cover;object-position:50% 20%;border-radius:inherit;display:block;background:#1a0e07}
 #nv #nv-por span{position:absolute;left:7px;right:7px;top:34%;background:rgba(10,5,2,.82);text-align:center;font-size:.95rem;line-height:1.15;padding:4px 2px}
 #nv button#nv-tb{position:absolute;right:-12px;bottom:-10px;width:48px;height:48px;min-height:48px;padding:0;display:grid;place-items:center;border-radius:50%;background:#1a0e07;border:2px solid #c98a45;color:#ffe2b4;box-shadow:0 4px 10px #000}
 #nv button#nv-tb.nv-on-mj{background:var(--nv-act);color:var(--nv-onact);border-color:#ffe2b4}
@@ -123,3 +124,7 @@
 
 /* texte très grossi (200 %) sur 320 px : les libellés de la barre du bas suivent la largeur au lieu d'être coupés */
 #nv #nv-bas button{font-size:min(1rem,6.4vw);padding-left:0;padding-right:0;min-width:0}
+
+/* bouton d'essai dans l'ancienne vue : couleurs de l'ancienne charte (les variables suivent le thème) */
+#viewPlayer>.nv-essai-btn{display:block;width:100%;max-width:880px;margin:0 auto;min-height:48px;padding:8px 12px;font:700 1rem/1.2 system-ui,sans-serif;white-space:nowrap;cursor:pointer;background:var(--primary);color:var(--surface);border:2px solid var(--brass);border-radius:12px;box-shadow:inset 0 0 0 2px var(--brass-soft)}
+#viewPlayer>.nv-essai-btn:focus-visible{outline:3px solid var(--brass);outline-offset:2px}

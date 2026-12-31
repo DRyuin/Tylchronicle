@@ -89,20 +89,42 @@
 
   /* ---------------- objets magiques ---------------- */
   function chargeDe(id) { return NV.d.etat().objets.filter(function (o) { return o.id === id; })[0]; }
+  /* les dés du pouvoir visible sont tirés d'abord (comme la potion), puis la charge est dépensée ; « pair / impair » : le d20 décide de l'effet */
   function utiliserObjet(id) {
-    var o, r, apres, c;
+    var o = chargeDe(id), e = NV.d.etat(), r, apres = '', c, j, expr;
     if (!libre('obj' + id)) return;
-    r = NV.d.charge(id, -1);
-    if (!r.ok) { NV.annonce(r.raison); return; }
-    o = chargeDe(id); if (!o || !o.charges) return;
-    c = o.charges; apres = JSON.stringify([c, NV.d.etat().pv]);
-    NV.jets.des({ nom: o.nom, titre: o.nom, expr: '', genre: 'objet', charges: [c.reste, c.max], annulable: r.ecriture ? function () {
+    if (!o || !o.charges) return;
+    if (e.lectureSeule || !o.charges.reste) { NV.annonce(e.raison || 'Plus de charge.'); return; }
+    c = o.charges; expr = o.effet ? '1d20' : o.de;
+    function annuler() {
       var n = chargeDe(id);
       if (!n || JSON.stringify([n.charges, NV.d.etat().pv]) !== apres) return { ok: false, raison: 'Ça a changé depuis : je ne peux plus annuler.' };
       return NV.d.annuler(r.ecriture);
-    } : false });
+    }
+    j = NV.jets.des({ nom: o.nom, titre: o.nom, expr: expr, unite: 'Total', genre: 'objet', charges: [c.reste - 1, c.max], critiquable: false, annulable: annuler,
+      dit: o.effet ? function (n) { return n % 2 ? 'Impair : désavantage à ton prochain jet' : 'Pair : avantage à ton prochain jet'; } : null,
+      ecriture: function () { return r && r.ecriture; } });
+    r = NV.d.charge(id, -1, o.effet ? { d20: j.total } : null);
+    if (!r.ok) { if (NV.jets.ferme) NV.jets.ferme(); NV.annonce(r.raison); return; }
+    apres = JSON.stringify([chargeDe(id).charges, NV.d.etat().pv]);
     fait('obj' + id);
   }
+  /* mention visible jusqu'au prochain jet ; sur grand écran les trois lieux sont côte à côte : une seule suffit */
+  function mention(id, lieu, col, ordre) {
+    var p = null;
+    NV.section({ id: id, lieu: lieu, col: col, ordre: ordre,
+      visible: function (e) { return !!e.fortune && (lieu === 'heros' || !(w.matchMedia && w.matchMedia('(min-width:1180px)').matches)); },
+      monte: function (b) { p = el('p', 'nv-benie nv-fortune'); p.setAttribute('role', 'status'); b.appendChild(p); },
+      maj: function (e) {
+        var f = e.fortune, t;
+        if (!f) return;
+        t = 'Prochain jet : ' + (f.a && f.d ? 'normal (avantage et désavantage)' : f.a ? 'avantage' : 'désavantage') + ', ' + f.nom;
+        if (p.textContent !== t) p.textContent = t;
+      } });
+  }
+  mention('nv-fortune', 'heros', 2, -1);
+  mention('nv-fortune-sorts', 'sorts', 2, 1);
+  mention('nv-fortune-sac', 'sac', 3, 5);
   function toucheCharge(id, delta, nom) {
     if (!libre('obj' + id)) return;
     dit(NV.d.charge(id, delta), nom + (delta < 0 ? ' : une charge dépensée' : ' : une charge rendue'));

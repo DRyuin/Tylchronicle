@@ -3091,7 +3091,7 @@ function migNorm(x, id) {
 if (!x || typeof x !== 'object') x = {};
 var o = { id: String(id), objet: String(x.objet || '').slice(0, 120), pid: String(x.pid || '').slice(0, 80), note: String(x.note || '').slice(0, 300), date: int(x.date, 0), harm: !!x.harm, hby: String(x.hby || '').slice(0, 80), hid: migHidNorm(x.hid), alias: String(x.alias || '').slice(0, 80), lib: String(x.lib || '').slice(0, 80), pc: x.lib ? migPcNorm(x.pc) : null };
 /* charges d'un objet (nouvelle vue) : conservées telles quelles quand le champ existe, rien sinon */
-if (x.charges && int(x.charges.max, 0) > 0) { o.charges = { max: Math.min(99, int(x.charges.max, 0)), recharge: x.charges.recharge === 'c' ? 'c' : 'l' }; if (typeof x.charges.vis === 'boolean') o.charges.vis = x.charges.vis; }
+if (x.charges && (int(x.charges.max, 0) > 0 || x.charges.max === 0)) { o.charges = { max: Math.min(99, int(x.charges.max, 0)), recharge: x.charges.recharge === 'c' ? 'c' : 'l' }; if (o.charges.max && typeof x.charges.vis === 'boolean') o.charges.vis = x.charges.vis; }   /* max 0 : champ vidé exprès par le MJ */
 return o;
 }
 function migHidNorm(h) {
@@ -3161,7 +3161,15 @@ return m && num(m[1]) ? { max: num(m[1]), rec: /court/.test(m[2]) ? 'c' : 'l' } 
 function migChSt(k) {
 if (k.charAt(0) === 'o') return migChD[k.slice(1)] || { max: '', rec: 'l' };
 var g = migGet(k.slice(1)), c = g && g.charges;
-return c ? { max: c.max, rec: c.recharge, vis: c.vis } : { max: '', rec: 'l' };
+return c ? { max: c.max || '', rec: c.recharge, vis: c.vis, vide: !c.max } : { max: '', rec: 'l' };
+}
+/* texte qui parle de charges et rien de saisi (ni vidé) : signalé au MJ, jamais écrit sans son clic */
+function migChAFaire(g, o) { return !g.charges && (!!migChProp(o) || /(^|[^a-zà-ÿ])charges(?![a-zà-ÿ])|fois\s+(par|chaque)\s+(jour|aube|repos)/i.test(miParas(o).join(' '))); }
+/* ce que la joueuse lit du pouvoir : jamais un paragraphe masqué (nouvelle vue : dés et effet de « Utiliser ») */
+function migTexteVu(g) {
+var o = migObj(g), hp = {};
+((g.hid && g.hid.par) || []).forEach(function (j) { hp[j] = 1; });
+return miParas(o).filter(function (t, j) { return !hp[j] && !(o.ps && typeof o.ps[j] === 'number'); }).join('\n\n');
 }
 function migChUsed(g) {
 var n = lib.reduce(function (t, f) { return t + Math.max(0, int(f.x && f.x.chg && f.x.chg[g.id], 0)); }, 0);
@@ -3170,9 +3178,13 @@ return Math.min(n, g.charges ? g.charges.max : 0);
 function migChReste(g) { return 'Il en reste ' + (g.charges.max - migChUsed(g)) + ' sur ' + g.charges.max; }
 function migChExtra(k, o) {
 var st = migChSt(k), ek = esc(k), h = '', p;
-if (!st.max) { p = migChProp(o); return p ? '<button type="button" class="btn sm" data-chgb="prop">Proposer : ' + p.max + ' charge' + (p.max > 1 ? 's' : '') + ', repos ' + (p.rec === 'c' ? 'court' : 'long') + '</button>' : ''; }
+if (!st.max) {
+var don = k.charAt(0) === 'g' ? migGet(k.slice(1)) : null;
+if (don && migChAFaire(don, o)) h = '<span class="mig-chg-afaire">Charges à régler</span>';
+p = migChProp(o);
+return h + (p ? '<button type="button" class="btn sm" data-chgb="prop">Proposer : ' + p.max + ' charge' + (p.max > 1 ? 's' : '') + ', repos ' + (p.rec === 'c' ? 'court' : 'long') + '</button>' : ''); }
 if (migHidCnt(migHidSt(k), o)) h += '<label class="check" for="chgv-' + ek + '"><input type="checkbox" id="chgv-' + ek + '" data-chgf="vis"' + (st.vis === true ? ' checked' : '') + '> Charges visibles par la joueuse</label>';
-if (k.charAt(0) === 'g') { var g = migGet(k.slice(1)); if (g && g.charges) h += '<span class="mig-chg-reste" data-chgr="' + esc(g.id) + '">' + migChReste(g) + '</span><button type="button" class="btn sm" id="chgz-' + ek + '" data-chgb="reset">Remettre au maximum</button>'; }
+if (k.charAt(0) === 'g') { var g = migGet(k.slice(1)); if (g && g.charges && g.charges.max) h += '<span class="mig-chg-reste" data-chgr="' + esc(g.id) + '">' + migChReste(g) + '</span><button type="button" class="btn sm" id="chgz-' + ek + '" data-chgb="reset">Remettre au maximum</button>'; }
 return h;
 }
 function migChBlock(k, o) {
@@ -3190,13 +3202,14 @@ return;
 }
 var g = migGet(k.slice(1)); if (!g) return;
 var ng = migNorm(migBodyOf(g), g.id);
-if (st.max) { ng.charges = { max: st.max, recharge: st.rec }; if (typeof st.vis === 'boolean') ng.charges.vis = st.vis; } else delete ng.charges;
+if (st.max) { ng.charges = { max: st.max, recharge: st.rec }; if (typeof st.vis === 'boolean') ng.charges.vis = st.vis; } else if (st.vide) ng.charges = { max: 0, recharge: st.rec }; else delete ng.charges;
 if (JSON.stringify(migBodyOf(ng)) !== JSON.stringify(migBodyOf(g))) migPut(ng);
 }
 function migChChange(e) {
 var t = e.target, f = t && t.getAttribute('data-chgf'), bx = f ? t.closest('[data-chgk]') : null; if (!bx) return;
 var k = bx.getAttribute('data-chgk'), st = migChSt(k), n = int(bx.querySelector('[data-chgf="max"]').value, 0);
 var nv = { max: n > 0 ? Math.min(99, n) : '', rec: bx.querySelector('[data-chgf="rec"]').value === 'c' ? 'c' : 'l' };
+nv.vide = !nv.max && (f === 'max' || !!st.vide);
 if (f === 'vis') nv.vis = !!t.checked; else if (typeof st.vis === 'boolean') nv.vis = st.vis;
 if (f === 'max') bx.querySelector('[data-chgf="max"]').value = nv.max;
 migChSet(k, nv);
@@ -3214,7 +3227,7 @@ migChSync();
 /* la joueuse a dépensé une charge : le reste affiché suit, sans redessiner la liste (saisie en cours préservée) */
 function migChSync() {
 if (role === 'joueur') return;
-Array.prototype.forEach.call(document.querySelectorAll('[data-chgr]'), function (n) { var g = migGet(n.getAttribute('data-chgr')); if (g && g.charges) n.textContent = migChReste(g); });
+Array.prototype.forEach.call(document.querySelectorAll('[data-chgr]'), function (n) { var g = migGet(n.getAttribute('data-chgr')); if (g && g.charges && g.charges.max) n.textContent = migChReste(g); });
 }
 function migChClick(e) {
 var b = e.target.closest('[data-chgb]'), bx = b ? b.closest('[data-chgk]') : null; if (!bx) return;
@@ -3318,7 +3331,7 @@ var nt = $('mign-' + i) ? String($('mign-' + i).value || '').trim().slice(0, 300
 if (!sel.length) { migMsg[i] = 'Coche au moins une joueuse (ou « Tout le groupe »).'; var li0 = box.closest('[data-mi]'); if (li0) li0.outerHTML = miRow(o); return; }
 var now = Date.now();
 var hd = migHidD[i] || {}, hh = migHidNorm(hd.hid), hal = hd.alias || '';
-sel.forEach(function (pid, k) { var ng = { id: 'g' + uid() + uid(), objet: o.n, pid: pid, note: nt, date: now + k, harm: false, hby: '', hid: migHidNorm(hh), alias: hal }; if (o.lib) { ng.lib = o.lib; ng.pc = migPcOf(o, hh); } var ch = migChD[i]; if (ch && ch.max) ng.charges = { max: ch.max, recharge: ch.rec }; if (ng.charges && typeof ch.vis === 'boolean') ng.charges.vis = ch.vis; migPut(ng); });
+sel.forEach(function (pid, k) { var ng = { id: 'g' + uid() + uid(), objet: o.n, pid: pid, note: nt, date: now + k, harm: false, hby: '', hid: migHidNorm(hh), alias: hal }; if (o.lib) { ng.lib = o.lib; ng.pc = migPcOf(o, hh); } var ch = migChD[i]; if (ch && (ch.max || ch.vide)) ng.charges = { max: ch.max || 0, recharge: ch.rec }; if (ng.charges && typeof ch.vis === 'boolean') ng.charges.vis = ch.vis; migPut(ng); });
 delete migChD[i];
 snAuto('obj', 'Objet donné : ' + (hh && hh.nom ? (hal || 'Objet inconnu') : o.n) + ' à ' + sel.map(migWho).join(', '), hh && hh.nom ? 'Vrai nom (secret) : ' + o.n : '');
 migMsg[i] = o.n + ' donné à ' + sel.map(migWho).join(', ') + (hh ? ' (informations masquées' + (hh.nom ? ', vu comme « ' + (hal || 'Objet inconnu') + ' »' : '') + ')' : '') + '.';
@@ -3329,6 +3342,8 @@ function renderMig() {
 var el = $('migList'); if (!el) return;
 $('migcnt').textContent = migs.length ? ' · ' + migs.length : '';
 if (role === 'joueur') return;
+var aFaire = migs.filter(function (g) { return migChAFaire(g, migObj(g)); }).length;
+if (aFaire) $('migcnt').textContent += ' · ' + aFaire + ' à régler';
 if (!migs.length) { el.innerHTML = '<p class="hint">Aucun objet donné pour l\'instant. Ouvre un objet ci-dessous et utilise « Donner à… ».</p>'; return; }
 var by = {}, ord = [];
 migs.forEach(function (g) { if (!by[g.pid]) { by[g.pid] = []; ord.push(g.pid); } by[g.pid].push(g); });
@@ -14190,7 +14205,7 @@ return lire('combatview/live').then(function (v) { if (d === undefined && v === 
 /* message à la joueuse quand la nouvelle vue n'est pas affichée (celui de l'ancienne vue) */
 dire: function (t) { toast(t, true); },
 groupe: function () { return lib.filter(function (e) { return entryType(e) === 'pj'; }); },   /* personnages joueurs (Bénédiction) */
-lib: function () { return lib; }, lieuGroupe: function () { return grpVille; }, chargesProposees: migChProp,
+lib: function () { return lib; }, lieuGroupe: function () { return grpVille; }, texteVu: migTexteVu,
 S: function () { return S; }, role: function () { return role; }, isOwner: function () { return isOwner; }, lectureSeule: function () { return roAccess; }, chargement: function () { return !loaded; },
 libCol: function () { return libCol; }, actCol: function () { return actCol; }, entry: myEntry, myC: myC, pvActor: pvActor, byId: byId, byLib: libById, players: function () { return players; }, libSave: function (e) { return libSave(e); },
 aBlanc: function (fn) { var s0 = libSave; libSave = function () { return 'ok'; }; try { return fn(); } finally { libSave = s0; } },

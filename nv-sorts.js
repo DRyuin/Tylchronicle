@@ -282,7 +282,7 @@
       li.appendChild(q);
     }
     if (mem.beni && mem.beni.sid === s.e) li.appendChild(panneauBeni(e, s));
-    if (c) li.appendChild(enCours(e, s, c));
+    if (c && s.niv > 0) li.appendChild(enCours(e, s, c));   /* sort mineur : rien à terminer (la concentration a son bandeau) */
     det = el('div', 'nv-so-desc'); det.id = idd; det.hidden = !ouvert;
     if (ouvert) {
       det.appendChild(el('p', 'nv-soft', [s.niv ? 'Niveau ' + s.niv : 'Sort mineur', s.ecole, s.portee && 'portée ' + s.portee, s.duree && 'durée ' + s.duree].filter(Boolean).join(', ')));

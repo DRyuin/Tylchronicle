@@ -470,6 +470,42 @@
     return def && int(def.max, 0) > 0 ? { max: Math.min(99, int(def.max, 0)), recharge: def.recharge === 'c' ? 'c' : 'l', vis: def.vis } : null;
   }
   /* ce que la joueuse voit : par défaut rien si le MJ a caché quelque chose de l'objet (le nombre de charges le trahirait) */
+  /* dés et effet écrits dans le pouvoir VISIBLE. Deux dés différents : rien n'est lancé, on ne devine pas.
+     Effet reconnu par le texte : d20, « pair … avantage » et « impair … désavantage » au prochain jet de caractéristique, d'attaque ou de sauvegarde. */
+  function pouvoir(texte) {
+    var t = String(texte || '').toLowerCase().replace(/’/g, '\'').replace(/\s+/g, ' '), pair, impair, re, m, x, de = [];
+    function trois(s) { return !!s && /caractéristique/.test(s) && /attaque/.test(s) && /sauvegarde/.test(s); }
+    pair = /(?:^|[^a-zà-ÿ])pair(?![a-zà-ÿ])[^.]{0,90}?[^a-zà-ÿ]avantage[^.]{0,30}?prochain jet ([^.]*)/.exec(t);
+    impair = /(?:^|[^a-zà-ÿ])impair(?![a-zà-ÿ])[^.]{0,90}?[^a-zà-ÿ]désavantage[^.]{0,30}?prochain jet ([^.]*)/.exec(t);
+    if (/d20(?!\d)/.test(t) && pair && impair && trois(pair[1]) && trois(impair[1])) return { effet: true, de: '' };
+    re = /(^|[^a-zà-ÿ0-9])(\d{1,2}) ?d(4|6|8|10|12|20|100)( ?\+ ?\d{1,3}(?!\d| ?d))?(?![a-zà-ÿ0-9])/g;
+    while ((m = re.exec(t))) {
+      if (/^ ?charges?(?![a-zà-ÿ])/.test(t.slice(re.lastIndex))) continue;   /* « récupère 1d3 charges » n'est pas le pouvoir */
+      x = m[2] + 'd' + m[3] + (m[4] || '').replace(/ /g, '');
+      if (de.indexOf(x) < 0) de.push(x);
+    }
+    return { effet: false, de: de.length === 1 ? de[0] : '' };
+  }
+  d._pouvoir = pouvoir;   /* pour les tests */
+  function pouvoirDe(g) { return pouvoir(sur(function () { return P().texteVu(g); }, '')); }
+  /* avantage / désavantage en attente pour le prochain d20 (fiche : x.fortune = {a, d, n, nom}) */
+  function fortune(e) { var f = e && e.x && e.x.fortune; return f && (f.a || f.d) ? { a: !!f.a, d: !!f.d, nom: String(f.nom || 'Objet') } : null; }
+  function poserFortune(e, adv, nom) {
+    var f = obj(e.x.fortune) ? e.x.fortune : {}, noms = f.a || f.d ? String(f.nom || '').split(' + ') : [];
+    if (noms.indexOf(nom) < 0) noms.push(nom);
+    e.x.fortune = { a: f.a || adv > 0 ? 1 : 0, d: f.d || adv < 0 ? 1 : 0, n: (f.a || f.d ? int(f.n, 0) : 0) + 1, nom: noms.join(' + ').slice(0, 120) };
+  }
+  /* le jet qui le prend : une seule fois. N'enlève pas l'« Annuler » d'une autre action en cours. */
+  d.prendreFortune = function () {
+    var e, f, avant;
+    if (garde()) return null;
+    e = fiche(); f = fortune(e);
+    if (!f) return null;
+    avant = dernier;
+    ecrire(function () { e.x.fortune = null; });
+    dernier = avant;
+    return f;
+  };
   function chargesDe(g, e) {
     var def = chargesDef(g), h = g && g.hid, visible;
     if (!def) return null;
@@ -481,8 +517,9 @@
   function rechargerCharges(e, long) {
     P().mesObjets().forEach(function (g) { var c = chargesDef(g); if (c && chargeDepensee(e, g.id) > 0 && (c.recharge === 'c' || long)) poserCharge(e, g.id, 0); });   /* même cachées */
   }
-  d.charge = function (id, delta) {
-    var g = garde(), e, don, c;
+  /* opts.d20 : le dé déjà tiré d'un pouvoir « pair / impair » ; charge et effet partent ensemble, et s'annulent ensemble */
+  d.charge = function (id, delta, opts) {
+    var g = garde(), e, don, c, adv = 0;
     if (g) return ko(g);
     e = fiche(); delta = int(delta, 0);
     don = P().mesObjets().filter(function (x) { return x.id === id; })[0];
@@ -492,7 +529,8 @@
     if (!delta || (delta > 0 && c.reste >= c.max)) return ko('Rien à changer.');
     var mienne = chargeDepensee(e, id);
     if (delta > 0 && !mienne) return ko('Tu ne peux rendre que les charges que tu as dépensées.');
-    ecrire(function () { poserCharge(e, id, Math.max(0, mienne - clamp(delta, -c.reste, c.max))); });
+    if (delta < 0 && opts && opts.d20 && pouvoirDe(don).effet) adv = opts.d20 % 2 ? -1 : 1;
+    ecrire(function () { poserCharge(e, id, Math.max(0, mienne - clamp(delta, -c.reste, c.max))); if (adv) poserFortune(e, adv, P().migNm(don)); });
     return ok();
   };
   d.harmoniser = function (id, on) {
@@ -534,7 +572,13 @@
       return line.slice(0, debut) + tete + ' x' + n + reste.slice(coupe);
     }
     if ((m = /\(\s*[x×]\s*(\d+)\s*\)/i.exec(line))) return res(+m[1], m.index, m.index + m[0].length, chiffres(m.index + m[0].indexOf(m[1]), m[1].length));
-    if ((m = /\s[x×]\s*(\d+)(?=\s*$|\s*[,;.(])/i.exec(line))) return res(+m[1], m.index, m.index + m[0].length, chiffres(m.index + m[0].length - m[1].length, m[1].length));
+    if ((m = /\s[x×]\s*(\d+)(?=\s*$|\s*[,;.(])/i.exec(line))) return res(+m[1], m.index, m.index + m[0].length, (function (mm, chif) {
+      /* « x1 » en fin de ligne : on l'enlève, la ligne retrouve son texte (sauf si, sans lui, elle voudrait dire une autre quantité) */
+      return function (n) {
+        if (n === 1 && /^ x\d+\s*$/.test(line.slice(mm.index))) { var s = line.slice(0, mm.index) + line.slice(mm.index + mm[0].length); if (quantite(s).q === 1) return s; }
+        return chif(n);
+      };
+    })(m, chiffres(m.index + m[0].length - m[1].length, m[1].length)));
     /* « 30 m de corde », « 2 kg de farine » : une mesure, pas une quantité */
     if ((m = /^(\s*(?:[-•*]\s*)?)(\d+)(\s*[x×])?\s+(?=[^\d\s])/.exec(line)) && (m[3] || !/^(m|cm|mm|km|mètres?|metres?|pieds?|kg|g|mg|l|cl|ml|litres?)(?![A-Za-zÀ-ÿ-])/i.test(line.slice(m[0].length)))) {
       var chif = chiffres(m[1].length, m[2].length), d0 = m[1].length, f0 = m[0].length;
@@ -786,15 +830,21 @@
     return envoiMj({ t: 'say', actor: a.id, text: 'utilise son ' + (k === 'b' ? 'action bonus' : 'réaction'), eco: k });
   };
   d.jetContreMort = function () {
-    var g = garde(), p = P(), c, nat, val, bene = 0, r;
+    var g = garde(), p = P(), c, nat, val, bene = 0, r, f, adv, autre;
     if (g) return ko(g);
     c = moiCombat();
     if (!c || c.hp > 0) return ko('Tu n\'as pas à faire ce jet.');
-    nat = val = p.alea(20);
+    nat = p.alea(20);
+    f = fortune(fiche()); adv = f ? (f.a && f.d ? 0 : f.a ? 1 : -1) : 0;
+    if (adv) { autre = p.alea(20); nat = adv > 0 ? Math.max(nat, autre) : Math.min(nat, autre); }
+    val = nat;
     /* c'est un jet de sauvegarde : Bénédiction compte. Le MJ reçoit le total ; le 1 et le 20 naturels restent tels quels, et un total ne devient jamais un 20 */
     if (sur(function () { return benie(fiche()); }, null)) { bene = p.alea(4); if (nat !== 1 && nat !== 20) val = Math.min(19, nat + bene); }
     r = envoiMj({ t: 'death', actor: c.id, nat: val });
-    if (r.ok) { r.nat = val; r.benie = !!bene && val !== nat; }
+    if (r.ok) {
+      r.nat = val; r.benie = !!bene && val !== nat;
+      if (f) { d.prendreFortune(); r.fortune = (adv > 0 ? 'Avec avantage' : adv < 0 ? 'Avec désavantage' : 'Avantage et désavantage se compensent') + ', ' + f.nom; }
+    }
     return r;
   };
   d.capacite = function (k) {
@@ -918,9 +968,9 @@
       var o = p.migObj(g), hd = g.hid || {}, hp = {};
       (hd.par || []).forEach(function (j) { hp[j] = 1; });
       var desc = p.miParas(o).map(function (t, j) { return hp[j] || (o.ps && typeof o.ps[j] === 'number') ? 'Propriété encore inconnue' : String(t).replace(/^\s+|\s+$/g, ''); }).join('\n\n');
-      var harmo = !!(o.a && !hd.har);
-      return { id: g.id, nom: p.migNm(g), desc: desc, type: String(o.lc || o.ty || ''), rarete: hd.rar ? '' : String(p.rarete(o.mk)), note: String(g.note || ''), groupe: g.pid === 'all',
-        harmonisable: harmo, harmonise: harmo && !!g.harm, charges: chargesDe(g, e) };
+      var harmo = !!(o.a && !hd.har), c = chargesDe(g, e), pv = c ? pouvoirDe(g) : { effet: false, de: '' };
+      return { de: pv.de, effet: pv.effet, id: g.id, nom: p.migNm(g), desc: desc, type: String(o.lc || o.ty || ''), rarete: hd.rar ? '' : String(p.rarete(o.mk)), note: String(g.note || ''), groupe: g.pid === 'all',
+        harmonisable: harmo, harmonise: harmo && !!g.harm, charges: c };
     });
   }
   /* même partage que la vue publiée par le MJ : un PJ ou un compagnon de PJ montre ses chiffres, jamais un ennemi */
@@ -983,6 +1033,7 @@
     PIECES.forEach(function (k) { s.bourse[k] = sur(function () { return int(p.shGet(sh, 'pieces.' + k), 0); }, 0); });
     s.sac = sur(function () { return sacDe(e); }, []);
     s.objets = sur(function () { return objets(e); }, []);
+    s.fortune = fortune(e);
     s.jets = journal(e);
     s.benie = sur(function () { return benie(e); }, null);
     s.attente = attente(); s.perte = perte;
