@@ -695,6 +695,10 @@ background: linear-gradient(90deg, var(--el-feu), var(--el-eau), var(--el-vent),
 .panel[open] > summary::after { transform: rotate(-135deg); }
 .panel[open] > summary { color: var(--brass-ink); }
 .panel .hint:not(.err):not([id]) { display: none; }
+/* Campagne du MJ : ses petits textes (auteur et date des notes, « Restauré », « Texte copié », nombre de séances, explications) restent visibles. */
+#cpMain .panel .hint:not(.err):not([id]) { display: revert; }
+/* redites : « N note(s) » sans filtre (déjà sur « Toutes (N) »), « 0 visible(s), 0 caché(s) » d'un journal vide */
+#cpMain .panel .hint.cp-double:not(.err):not([id]) { display: none; }
 .cnt { margin-left: auto; text-transform: none; letter-spacing: 0; }
 .flt { border-top: 1px dashed var(--line); padding-top: 8px; }
 .flt > summary { cursor: pointer; font-size: .85rem; color: var(--muted); letter-spacing: .06em; padding: 2px 0 8px; }
