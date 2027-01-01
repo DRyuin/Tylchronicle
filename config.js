@@ -12,22 +12,12 @@ window.TYL_CONFIG = {
   // Attention : en flux implicite, un lien forgé peut connecter au compte d'un tiers (login CSRF) ;
   // l'écran « Choisis ton mot de passe » affiche donc le compte concerné.
   signup: true,
-  // Nouvelle vue joueuse : false = absente ; 'choix' = bouton « Essayer la nouvelle vue » ; true = par défaut pour les joueuses (retour possible).
-  nouvelleVue: false,
+  // Nouvelle vue joueuse : true = vue normale (« Ancienne vue » dans son menu ☰) ; 'choix' = ancienne vue avec un bouton pour changer ; false = absente.
+  nouvelleVue: true,
   redirect: (location.protocol === 'file:' ? 'http://localhost:5173' : location.origin + location.pathname.replace(/[^\/]*$/, ''))
 };
 
-/* Lien d'essai (pas un secret, aucun droit en plus) : ?essai=1 montre le bouton « Essayer la nouvelle vue » sur cet appareil, ?essai=0 le retire avec le choix de vue.
-   Sans effet si nouvelleVue est déjà ouverte ci-dessus. Ne touche ni l'adresse ni la connexion. */
-(function (c) {
-  if (c.nouvelleVue !== false) return;
-  var m = /(?:^\?|&)essai=([01])(?=&|$)/.exec(location.search || ''), v = m ? m[1] : '', oui = v === '1';
-  try {
-    if (v === '1') localStorage.setItem('tyl-essai', '1');
-    else if (v === '0') { localStorage.removeItem('tyl-essai'); localStorage.removeItem('tyl-nv'); }
-    else oui = localStorage.getItem('tyl-essai') === '1';
-  } catch (e) { /* stockage refusé : l'essai vaut pour cette page */ }
-  if (oui) c.nouvelleVue = 'choix';
-})(window.TYL_CONFIG);
+/* l'ancien lien d'essai (?essai=1) n'existe plus : on efface sa marque sur les appareils qui l'avaient ouvert */
+try { localStorage.removeItem('tyl-essai'); } catch (e) { /* ignoré */ }
 
 window.TYL_BLOB = window.TYL_CONFIG.url + '/storage/v1/object/public/assets/';

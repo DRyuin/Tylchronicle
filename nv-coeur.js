@@ -1,5 +1,5 @@
 /* nv-coeur.js : la coque #nv de la nouvelle vue joueuse (décor, portrait, bandeau PV, lieux, menu, retour, sections). ES5.
-   TYL_CONFIG.nouvelleVue : false = inerte (aucun nœud, aucun écouteur) ; 'choix' = bouton « Essayer la nouvelle vue » ; true = par défaut (jamais pour le MJ).
+   TYL_CONFIG.nouvelleVue : false = inerte (aucun nœud, aucun écouteur) ; 'choix' = ancienne vue avec un bouton ; true = vue normale, y compris la « Vue joueuse » du MJ.
    Contrat : ../CONTRAT.md */
 (function (w) {
   'use strict';
@@ -444,7 +444,7 @@
     if (!f || !p || p.role() !== 'joueur') return false;
     if (c === '1') return true;
     if (c === '0') return false;
-    return f === true && p.isOwner() === false;
+    return f === true;   /* le MJ aussi, dans sa « Vue joueuse » : il voit ce que voient les joueuses */
   }
   function charger() {
     if (charge) return;
@@ -494,7 +494,7 @@
   function bouton(la) {
     var b = $('nv-essai'), vue = $('viewPlayer');
     /* sa propre ligne sous l'en-tête (dans la barre il était écrasé) ; dans #viewPlayer, il disparaît avec elle */
-    if (la && !b && vue) { b = btn('nv-essai-btn', 'Essayer la nouvelle vue', function () { choisir(true); }, 'nv-essai'); vue.insertBefore(b, vue.firstChild); }
+    if (la && !b && vue) { b = btn('nv-essai-btn', 'Nouvelle vue', function () { choisir(true); }, 'nv-essai'); vue.insertBefore(b, vue.firstChild); }
     else if (!la && b) b.parentNode.removeChild(b);
   }
   function synchro() {
