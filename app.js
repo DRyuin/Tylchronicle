@@ -98,6 +98,17 @@ dfxHide = setTimeout(function () { host.classList.add('out'); dfxHide = setTimeo
 }
 function esc(s) { return String(s).replace(/[&<>"']/g, function (ch) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]; }); }
 function int(v, fb) { var n = parseInt(v, 10); return isNaN(n) ? fb : n; }
+/* personnage-regles.js ; s'il manque : message en console et valeurs neutres, pour que la page s'affiche */
+var PERSO = window.tylPerso || (console.error('personnage-regles.js absent : races, classes et traits indisponibles. Recharge la page.'), {
+  SUB2: {}, RACES: [], CLASSES: [], BASEF: {}, SUBS: {}, raceByName: function () { return null; }, classByName: function () { return null; }, mod10: function () { return 0; },
+  subDef: function () { return null; }, sub2Def: function () { return null; }, sub2On: function () { return false; }, hbOk: function () { return true; },
+  subOptHTML: function () { return '<option value=""></option>'; }, baseTraits: function () { return ''; }, subTraits: function () { return ''; },
+  classesFromX: function (x) { return x && x.classes && x.classes.length ? x.classes : [{ n: String((x && x.classe) || ''), lv: int(x && x.niveau, 5), sub: String((x && x.sub) || ''), sub2: String((x && x.sub2) || '') }]; },
+  classLine: function () { return ''; }
+});
+var SUBS = PERSO.SUBS, SUB2 = PERSO.SUB2, RACES = PERSO.RACES, CLASSES = PERSO.CLASSES, BASEF = PERSO.BASEF, raceByName = PERSO.raceByName;
+var classByName = PERSO.classByName, mod10 = PERSO.mod10, subDef = PERSO.subDef, sub2Def = PERSO.sub2Def, sub2On = PERSO.sub2On, hbOk = PERSO.hbOk;
+var subOptHTML = PERSO.subOptHTML, baseTraits = PERSO.baseTraits, subTraits = PERSO.subTraits, classesFromX = PERSO.classesFromX, classLine = PERSO.classLine;
 function sgn(n) { return n >= 0 ? '+' + n : '−' + Math.abs(n); }
 function byId(id) { for (var i = 0; i < S.combatants.length; i++) if (S.combatants[i].id === id) return S.combatants[i]; return null; }
 function libById(id) { for (var i = 0; i < lib.length; i++) if (lib[i].id === id) return lib[i]; return null; }
@@ -312,6 +323,8 @@ function strList(a) { return (Array.isArray(a) ? a : []).filter(function (k) { r
 function normalize(st) {
 var out = { round: Math.max(1, int(st.round, 1)), activeId: st.activeId || null, example: !!st.example, map: normalizeMap(st.map), done: Array.isArray(st.done) ? st.done.map(function (x) { return String(x).slice(0, 40); }).slice(0, 40) : [], won: st.won && st.won.n ? { n: int(st.won.n, 0), r: int(st.won.r, 1) } : null, env: /^[a-z]{3,12}$/.test(String(st.env || '')) ? String(st.env) : '', fx: st.fx && typeof st.fx === 'object' ? { n: int(st.fx.n, 0), k: String(st.fx.k || '').slice(0, 8), src: String(st.fx.src || '').slice(0, 40), dst: String(st.fx.dst || '').slice(0, 40), v: int(st.fx.v, 0), txt: String(st.fx.txt || '').slice(0, 160), cap: String(st.fx.cap || '').slice(0, 40) } : { n: 0, k: '', src: '', dst: '', v: 0, txt: '' }, gap: st.gap ? 1 : 0, gapN: String(st.gapN || '').slice(0, 40), combatants: [], log: Array.isArray(st.log) ? st.log.slice(0, 40) : [] };
 if (st.mode === 'full' || st.mode === 'simple') out.mode = st.mode;
+if (window.tylCoups && Array.isArray(st.coups) && st.coups.length) out.coups = window.tylCoups.cleanCoups(st.coups);
+if (window.tylCoups && Array.isArray(st.attente) && st.attente.length) out.attente = window.tylCoups.cleanAttente(st.attente);
 out.oa = (Array.isArray(st.oa) ? st.oa : []).filter(function (o) { return o && o.id && o.m && o.h; }).slice(0, 8).map(function (o) { return { id: String(o.id).slice(0, 20), m: String(o.m).slice(0, 40), h: String(o.h).slice(0, 40) }; });
 (Array.isArray(st.combatants) ? st.combatants : []).forEach(function (c) {
 if (!c || typeof c !== 'object') return;
@@ -323,7 +336,7 @@ temp: Math.max(0, int(c.temp, 0)), b: int(c.b, 0), init: int(c.init, 0), ex: Mat
 conds: Array.isArray(c.conds) ? c.conds.slice() : [], notes: String(c.notes || ''), tags: cleanTags(c.tags),
 pw: c.pw && typeof c.pw === 'object' && !Array.isArray(c.pw) ? c.pw : {}, lg: c.lg && typeof c.lg === 'object' ? { max: Math.max(1, int(c.lg.max, 3)), used: Math.max(0, int(c.lg.used, 0)) } : null, atk: String(c.atk || '').slice(0, 200), dsv: !!c.dsv,
 ds: { s: int(c.ds && c.ds.s, 0), f: int(c.ds && c.ds.f, 0) },
-pa: cleanPA(c.pa), lr: cleanLR(c.lr), sh: Math.max(0, Math.min(5, int(c.sh, 0))),
+pa: cleanPA(c.pa), lr: cleanLR(c.lr), sh: Math.max(0, Math.min(5, int(c.sh, 0))), co: window.tylCoups ? window.tylCoups.cleanCo(c.co) : null,
 eco: { g: Math.max(0, Math.min(3, int(c.eco && c.eco.g, 0))), a: int(c.eco && c.eco.a, 0) ? 1 : 0, n: Math.max(0, int(c.eco && c.eco.n, 0)), b: int(c.eco && c.eco.b, 0) ? 1 : 0, r: int(c.eco && c.eco.r, 0) ? 1 : 0, bs: Math.min(2, Math.max(0, int(c.eco && c.eco.bs, 0))) }
 });
 var lc = out.combatants[out.combatants.length - 1];
@@ -1556,12 +1569,25 @@ function renderLog() {
 var el = $('log'), dk = $('jdock');
 if (!el || !dk) return;
 var open = jdIsOpen(), lg = S.log || [];
-el.innerHTML = lg.length ? lg.slice(0, 14).map(function (l, i) { var k = evKind(l); return '<li class="lk lk-' + k + (i === 0 ? ' new' : '') + '"><i aria-hidden="true">' + (EV_K[k] ? EV_K[k][0] : '•') + '</i> ' + esc(l) + '</li>'; }).join('') : '<li>Rien pour l\'instant.</li>';
+var cp = {}, pris = {};
+(S.coups || []).forEach(function (r) { if (!r.fait && role !== 'joueur') (cp[r.ligne] = cp[r.ligne] || []).push(r.id); });
+/* demandes « À valider » : toujours en tête, même quand leur ligne est ancienne */
+var att = role !== 'joueur' && window.tylCoups ? window.tylCoups.cleanAttente(S.attente) : [], dj = {};
+att.forEach(function (r) { dj[r.ligne] = 1; });
+var vus = lg.filter(function (l) { return !dj[l]; });
+var tete = att.map(function (r) { return '<li class="lk lk-att"><span><b>À valider :</b> ' + esc(r.txt) + ' <small>' + esc(r.why) + '</small></span><span class="att-b"><button type="button" class="btn sm" data-coup-ok="' + esc(r.id) + '">Appliquer</button><button type="button" class="btn sm" data-coup-non="' + esc(r.id) + '">Refuser</button></span></li>'; }).join('');
+el.innerHTML = tete || vus.length ? tete + vus.slice(0, 14).map(function (l, i) { var k = evKind(l); return '<li class="lk lk-' + k + (i === 0 ? ' new' : '') + '"><i aria-hidden="true">' + (EV_K[k] ? EV_K[k][0] : '•') + '</i> ' + esc(l) + (cp[l] && cp[l][pris[l] = (pris[l] || 0)] ? ' <button type="button" class="btn sm" data-coup="' + esc(cp[l][pris[l]++]) + '">Annuler</button>' : '') + '</li>'; }).join('') : '<li>Rien pour l\'instant.</li>';
+var pa = $('jdAtt');
+if (pa) { pa.hidden = open || !att.length; pa.textContent = att.length + ' à valider'; }
 dk.classList.toggle('open', open);
 $('jdBtn').setAttribute('aria-expanded', open ? 'true' : 'false');
 $('jdLast').textContent = open ? '' : (lg[0] ? String(lg[0]).replace(/^Round \d+ · /, '') : 'Rien pour l\'instant.');
 }
 document.addEventListener('click', function (ev) {
+var cb = ev.target && ev.target.closest ? ev.target.closest('#log [data-coup]') : null;
+if (cb) { coupsAnnule(cb.getAttribute('data-coup')); return; }
+var cd = ev.target && ev.target.closest ? ev.target.closest('#log [data-coup-ok], #log [data-coup-non]') : null;
+if (cd) { coupsDecide(cd.getAttribute('data-coup-ok') || cd.getAttribute('data-coup-non'), cd.hasAttribute('data-coup-ok')); return; }
 var b = ev.target && ev.target.closest ? ev.target.closest('#jdBtn') : null;
 if (!b) return;
 jdOpen = !jdIsOpen();
@@ -1576,7 +1602,7 @@ b.textContent = on ? map[id][1] : map[id][0];
 b.classList.toggle('armed', on);
 });
 }
-function render() { csPre(); try { rcSync(); } catch (e) { /* ignoré */ } renderMjScene(); renderBar(); renderList(); renderLib(); renderLog(); renderManage(); renderSync(); renderFormBtns(); renderSpellFlow(); renderCreateList(); refreshTip(); renderPlayer(); renderPvNotes(); renderSnd(); renderPlayersPanel(); renderEnc(); renderCamp(); evCheck(); snWatch(); try { spedMountAll(); } catch (e) { /* ignoré */ } csPost(); }
+function render() { csPre(); coupsVoir(); try { rcSync(); } catch (e) { /* ignoré */ } renderMjScene(); renderBar(); renderList(); renderLib(); renderLog(); renderManage(); renderSync(); renderFormBtns(); renderSpellFlow(); renderCreateList(); refreshTip(); renderPlayer(); renderPvNotes(); renderSnd(); renderPlayersPanel(); renderEnc(); renderCamp(); evCheck(); snWatch(); try { spedMountAll(); } catch (e) { /* ignoré */ } csPost(); }
 
 function tipData(key) {
 var p = key.split(':'), id = p.slice(1).join(':');
@@ -1805,7 +1831,7 @@ $('restGroup').addEventListener('click', function () {
 mutate(function () {
 S.combatants.forEach(function (c) { if (c.kind === 'pj') { c.hp = c.max; c.temp = 0; c.ds = { s: 0, f: 0 }; } });
 }, 'Repos long : le groupe retrouve tous ses PV, emplacements et ressources');
-lib.forEach(function (en) { if ((hasTag(en, 'PJ') || en.ct === 'pj') && tkOK(en)) tkRest(en, 'long'); });
+lib.forEach(function (en) { if ((hasTag(en, 'PJ') || en.ct === 'pj') && (tkOK(en) || (en.x && en.x.chg))) tkRest(en, 'long'); });
 });
 $('rmMj').addEventListener('click', function () {
 if (!confirmed('btn:rmMj')) return;
@@ -3691,190 +3717,8 @@ if (itemsCol) itemsCol.doc(id).delete();
 else { items = items.filter(function (x) { return x.id !== id; }); try { localStorage.setItem(ITEMS_LS, JSON.stringify(items)); } catch (e) { /* ignoré */ } miLibDirty(); render(); }
 }
 
-var SUBS = window.TD.SUBS;
-var SUB2 = {"Ensorceleur":{"l": "Ancêtre draconique", "lv": 1, "if": "Lignée draconique", "o": {"Dragon d'airain": "dégâts de feu pour l'affinité élémentaire (niveau 6) ; parle le draconique", "Dragon d'argent": "dégâts de froid pour l'affinité élémentaire (niveau 6) ; parle le draconique", "Dragon blanc": "dégâts de froid pour l'affinité élémentaire (niveau 6) ; parle le draconique", "Dragon bleu": "dégâts de foudre pour l'affinité élémentaire (niveau 6) ; parle le draconique", "Dragon de bronze": "dégâts de foudre pour l'affinité élémentaire (niveau 6) ; parle le draconique", "Dragon de cuivre": "dégâts de acide pour l'affinité élémentaire (niveau 6) ; parle le draconique", "Dragon noir": "dégâts de acide pour l'affinité élémentaire (niveau 6) ; parle le draconique", "Dragon d'or": "dégâts de feu pour l'affinité élémentaire (niveau 6) ; parle le draconique", "Dragon rouge": "dégâts de feu pour l'affinité élémentaire (niveau 6) ; parle le draconique", "Dragon vert": "dégâts de poison pour l'affinité élémentaire (niveau 6) ; parle le draconique", "Dragon de brume": "homebrew : donne accès aux sorts de brume (Volute, Voile de brume, Riposte de brume, Dragonnet de brume) ; mode de brume choisi à la fin de chaque repos long (Brûlante : feu, Glaciale : froid, Asphyxiante : contrôle sans dégâts) ; parle le draconique"}},"Guerrier":{"l":"Style de combat","lv":1,"o":{"Archerie":"+2 aux attaques à distance","Arme à deux mains":"relance les 1 et 2 aux dégâts","Combat à deux armes":"ajoute le modificateur aux dégâts de la seconde attaque","Défense":"+1 CA en armure","Duel":"+2 aux dégâts avec une arme à une main","Protection":"désavantage à l'attaque contre un allié proche (bouclier)"}},"Maître de familier":{"l":"Style de combat","lv":1,"o":{"Archerie":"+2 aux attaques à distance","Arme à deux mains":"relance les 1 et 2 aux dégâts","Combat à deux armes":"ajoute le modificateur aux dégâts de la seconde attaque","Défense":"+1 CA en armure","Duel":"+2 aux dégâts avec une arme à une main","Protection":"désavantage à l'attaque contre un allié proche (bouclier)"}},"Paladin":{"l":"Style de combat","lv":2,"o":{"Arme à deux mains":"relance les 1 et 2 aux dégâts","Défense":"+1 CA en armure","Duel":"+2 aux dégâts avec une arme à une main","Protection":"désavantage à l'attaque contre un allié proche (bouclier)"}},"Rôdeur":{"l":"Style de combat","lv":2,"o":{"Archerie":"+2 aux attaques à distance","Combat à deux armes":"ajoute le modificateur aux dégâts de la seconde attaque","Défense":"+1 CA en armure","Duel":"+2 aux dégâts avec une arme à une main"}},"Occultiste":{"l":"Faveur de pacte","lv":3,"o":{"Pacte de la chaîne":"sort familier ; familier spécial (diablotin, pseudodragon, quasit, sprite…)","Pacte de la lame":"invoque une arme de pacte à la demande, maîtrise","Pacte du grimoire":"Livre des ombres : 3 sorts mineurs de n'importe quelle classe"}}};
-var RACES = [
-{ g: 'Elfe', o: [
-{ n: 'Haut-elfe', asi: { dex: 2, int: 1 }, sp: '9 m', tr: ['Vision dans le noir 18 m', 'Sens aiguisés (Perception)', 'Ascendance féerique', 'Transe', 'Armes elfiques', 'Un sort mineur de magicien (INT)'] },
-{ n: 'Elfe des bois', asi: { dex: 2, sag: 1 }, sp: '10,5 m', tr: ['Vision dans le noir 18 m', 'Sens aiguisés (Perception)', 'Ascendance féerique', 'Transe', 'Armes elfiques', 'Cachette naturelle'] },
-{ n: 'Drow', asi: { dex: 2, cha: 1 }, sp: '9 m', tr: ['Vision dans le noir 36 m', 'Sensibilité au soleil', 'Ascendance féerique', 'Transe', 'Magie drow (lumières dansantes)', 'Armes drows'] }] },
-{ g: 'Elfe-fée', o: [{ n: 'Elfe-fée', asi: { cha: 2, dex: 1 }, sp: '9 m, vol 9 m', tr: ['Vol 9 m (10 × bonus de maîtrise rounds entre deux repos longs)', 'Vision dans le noir 18 m', 'Particularité féerique (d8, esthétique)', 'Magie féerique (feu féerique niv. 3, pas brumeux niv. 5)', 'Langues : commun, elfique, sylvestre'] }] },
-{ g: 'Halfelin', o: [
-{ n: 'Halfelin pied-léger', asi: { dex: 2, cha: 1 }, sp: '7,5 m', z: 'P', tr: ['Chanceux (relance les 1)', 'Brave', 'Agilité halfeline', 'Discrétion naturelle'] },
-{ n: 'Halfelin robuste', asi: { dex: 2, con: 1 }, sp: '7,5 m', z: 'P', tr: ['Chanceux (relance les 1)', 'Brave', 'Agilité halfeline', 'Résistance des robustes (poison)'] }] },
-{ g: 'Humain', o: [{ n: 'Humain', asi: {}, sp: '9 m', tr: ['+1 à deux caractéristiques au choix (à régler à la main)', 'Une compétence au choix', 'Un don au choix'] }, { n: 'Humain (variante)', asi: {}, sp: '9 m', tr: ['+1 à deux caractéristiques au choix (à régler à la main)', 'Une compétence au choix', 'Un don au choix'] }] },
-{ g: 'Nain', o: [
-{ n: 'Nain des collines', asi: { con: 2, sag: 1 }, sp: '7,5 m', tr: ['Vision dans le noir 18 m', 'Résistance naine (poison)', 'Ténacité naine (+1 PV par niveau)'], hpl: 1 },
-{ n: 'Nain des montagnes', asi: { con: 2, for: 2 }, sp: '7,5 m', tr: ['Vision dans le noir 18 m', 'Résistance naine (poison)', 'Armures légères et intermédiaires'] }] },
-{ g: 'Demi-elfe', o: [{ n: 'Demi-elfe', asi: { cha: 2 }, sp: '9 m', tr: ['+1 à deux autres caractéristiques au choix (à régler à la main)', 'Vision dans le noir 18 m', 'Ascendance féerique'] }] },
-{ g: 'Demi-orc', o: [{ n: 'Demi-orc', asi: { for: 2, con: 1 }, sp: '9 m', tr: ['Vision dans le noir 18 m', 'Menaçant (maîtrise de Intimidation)', 'Acharnement (à 0 PV, repasse à 1 PV ; 1/repos long)', 'Sauvagerie (critique au corps à corps : un dé de dégâts de plus)'] }] },
-{ g: 'Drakéide', o: [{ n: 'Drakéide', asi: { for: 2, cha: 1 }, sp: '9 m', tr: ['Ascendance draconique', 'Souffle', 'Résistance aux dégâts'] }] },
-{ g: 'Gnome', o: [
-{ n: 'Gnome des forêts', asi: { int: 2, dex: 1 }, sp: '7,5 m', z: 'P', tr: ['Vision dans le noir 18 m', 'Ruse gnome', 'Illusionniste-né (illusion mineure)', 'Communication avec les petits animaux'] },
-{ n: 'Gnome des roches', asi: { int: 2, con: 1 }, sp: '7,5 m', z: 'P', tr: ['Vision dans le noir 18 m', 'Ruse gnome', 'Connaissance en ingénierie', 'Bricoleur'] }] },
-{ g: 'Tieffelin', o: [{ n: 'Tieffelin', asi: { int: 1, cha: 2 }, sp: '9 m', tr: ['Vision dans le noir 18 m', 'Résistance infernale (feu)', 'Ascendance infernale (thaumaturgie)'] }] },
-{ g: 'Andromorphes', o: [
-{ n: 'Aarakocra', asi: { dex: 2, sag: 1 }, sp: '7,5 m, vol 15 m', tr: ['Vol 15 m', 'Serres (1d4 tranchant)'], atk: ['Serres', 'for', '1d4', 'tranchant'] },
-{ n: 'Anuran des forêts', asi: { dex: 2, sag: 1 }, sp: '4,5 m', z: 'TP', tr: ['Amphibien', 'Agilité amphibienne', 'Saut prodigieux', 'Langue adhésive', 'Camouflage forestier', 'Grimpeur arboricole'] },
-{ n: 'Anuran des marais', asi: { dex: 2, con: 1 }, sp: '4,5 m', z: 'TP', tr: ['Amphibien', 'Agilité amphibienne', 'Saut prodigieux', 'Langue adhésive', 'Eaux des marais (avantage contre le poison)', 'Pieds palmés'] },
-{ n: 'Anuran de la jungle', asi: { dex: 2, cha: 1 }, sp: '4,5 m', z: 'TP', tr: ['Amphibien', 'Agilité amphibienne', 'Saut prodigieux', 'Langue adhésive', 'Planeur', 'Poison naturel'] },
-{ n: 'Axolotl', asi: { dex: 2, con: 1 }, sp: '7,5 m, nage', z: 'P', tr: ['Vision dans le noir 18 m', 'Amphibie', 'Régénération d\'axolotl', 'Dépendance à l\'eau', 'Visage attendrissant'] },
-{ n: 'Rhinofolk', asi: { for: 2, con: 1 }, sp: '9 m', tr: ['Charge (attaque de corne)', 'Peau résistante (CA 12 + DEX sans armure)', 'Poitrine large', 'Constitution puissante', 'Élan'] },
-{ n: 'Otterfolk combattant', asi: { for: 2, int: 1 }, sp: '7,5 m, nage 9 m', z: 'P', tr: ['Vision dans l\'obscurité 18 m', 'Résilience de loutre', 'Retenir sa respiration', 'Griffes (1d4 tranchant)', 'Athlète naturel (Athlétisme)'], atk: ['Griffes', 'for', '1d4', 'tranchant'] },
-{ n: 'Otterfolk bâtisseur', asi: { for: 1, int: 1, con: 1 }, sp: '7,5 m, nage 9 m', z: 'P', tr: ['Vision dans l\'obscurité 18 m', 'Résilience de loutre', 'Retenir sa respiration', 'Travailleur acharné', 'Artisan naturel (un outil au choix)'] },
-{ n: 'Otterfolk pêcheur', asi: { for: 1, int: 1, dex: 1 }, sp: '7,5 m, nage 12 m', z: 'P', tr: ['Vision dans l\'obscurité 18 m', 'Résilience de loutre', 'Retenir sa respiration', 'Nageur rapide', 'Instinct de survivant'] },
-{ n: 'Crabfolk', asi: { con: 2, for: 1 }, sp: '7,5 m, nage', tr: ['Respiration marine', 'Armure naturelle (CA 13 + CON sans armure)', 'Pinces déchirantes (1d6 + FOR tranchant)', 'Habitant des profondeurs'], atk: ['Pinces', 'for', '1d6', 'tranchant'] },
-{ n: 'Foxfolk', asi: { dex: 2, cha: 1 }, sp: '10,5 m', tr: ['Vision dans le noir 18 m', 'Nature sournoise (Escamotage, Persuasion)', 'Griffes (1d6 tranchant)', 'Filou de nature', 'Agilité féline', 'Transe'], atk: ['Griffes', 'for', '1d6', 'tranchant'] },
-{ n: 'Walrusfolk (longues défenses)', asi: { for: 1, con: 1, sag: 1 }, sp: '9 m', tr: ['Apnée 25 minutes', 'Né des régions arctiques', 'Couches de graisse', 'Défenses (1d6 + FOR perforant)'], atk: ['Défenses', 'for', '1d6', 'perforant'] },
-{ n: 'Walrusfolk (courtes défenses)', asi: { for: 1, con: 1, int: 1 }, sp: '9 m', tr: ['Apnée 25 minutes', 'Né des régions arctiques', 'Magie des défenses courtes (rayon de givre, tempête de grêle au niveau 5)', 'Défenses (1d4 + FOR perforant)'], atk: ['Défenses', 'for', '1d4', 'perforant'] }] }
-];
-var CLASSES = [
-{ n: 'Barbare', dv: 12, ca: 'barb', sv: 'FOR, CON', arm: 'légères, intermédiaires, boucliers', wp: 'simples et martiales', sk: '2 parmi dressage, athlétisme, intimidation, nature, perception, survie',
-eq: ['Grande hache (ou arme de mêlée martiale)', 'Deux haches de jet (ou arme simple)', 'Sac d\'explorateur', 'Quatre javelots'],
-atk: [['Grande hache', 'for', '1d12', 'tranchant'], ['Hache de jet', 'for', '1d6', 'tranchant'], ['Javelot', 'for', '1d6', 'perforant']] },
-{ n: 'Barde', dv: 8, ca: 'leather', sv: 'DEX, CHA', arm: 'légères', wp: 'simples, arbalètes de poing, épées longues, rapières, épées courtes', sk: '3 au choix', cast: { ab: 'cha', type: 'full', cant: 2 },
-eq: ['Rapière', 'Sac de diplomate', 'Luth', 'Armure de cuir', 'Dague'],
-atk: [['Rapière', 'fin', '1d8', 'perforant'], ['Dague', 'fin', '1d4', 'perforant']],
-sc: ['Vicious Mockery', 'Minor Illusion', 'Mage Hand', 'Prestidigitation', 'Dancing Lights', 'Message'],
-ss: ['Healing Word', 'Dissonant Whispers', 'Faerie Fire', 'Charm Person', 'Hold Person', 'Invisibility', 'Suggestion', 'Hypnotic Pattern', 'Dispel Magic', 'Polymorph', 'Dimension Door', 'Greater Invisibility', 'Mass Cure Wounds', 'Dominate Person', 'Heal', 'Teleport'] },
-{ n: 'Clerc', dv: 8, ca: 'scale+sh', sv: 'SAG, CHA', arm: 'légères, intermédiaires, boucliers', wp: 'simples', sk: '2 parmi histoire, intuition, médecine, persuasion, religion', cast: { ab: 'sag', type: 'full', cant: 3 },
-eq: ['Masse d\'armes', 'Armure d\'écailles', 'Arbalète légère et 20 carreaux', 'Sac d\'ecclésiastique', 'Bouclier', 'Symbole sacré'],
-atk: [['Masse d\'armes', 'for', '1d6', 'contondant'], ['Arbalète légère', 'dex', '1d8', 'perforant']],
-sc: ['Sacred Flame', 'Guidance', 'Thaumaturgy', 'Spare the Dying', 'Light', 'Toll the Dead'],
-ss: ['Cure Wounds', 'Bless', 'Healing Word', 'Guiding Bolt', 'Shield of Faith', 'Spiritual Weapon', 'Lesser Restoration', 'Spirit Guardians', 'Revivify', 'Dispel Magic', 'Banishment', 'Death Ward', 'Mass Cure Wounds', 'Flame Strike', 'Heal', 'Raise Dead'] },
-{ n: 'Druide', dv: 8, ca: 'leather+sh', sv: 'INT, SAG', arm: 'légères, intermédiaires, boucliers (pas de métal)', wp: 'massues, poignards, fléchettes, javelots, masses, bâtons, cimeterres, faucilles, frondes, lances', sk: '2 parmi arcanes, dressage, intuition, médecine, nature, perception, religion, survie', cast: { ab: 'sag', type: 'full', cant: 2 },
-eq: ['Bouclier en bois', 'Cimeterre', 'Armure de cuir', 'Sac d\'explorateur', 'Focaliseur druidique'],
-atk: [['Cimeterre', 'fin', '1d6', 'tranchant'], ['Gourdin', 'for', '1d4', 'contondant']],
-sc: ['Druidcraft', 'Shillelagh', 'Produce Flame', 'Guidance', 'Thorn Whip', 'Primal Savagery'],
-ss: ['Healing Word', 'Entangle', 'Goodberry', 'Faerie Fire', 'Moonbeam', 'Barkskin', 'Call Lightning', 'Conjure Animals', 'Polymorph', 'Wall of Fire', 'Ice Storm'] },
-{ n: 'Druide (enfant de la mer)', dv: 8, ca: 'sea', sv: 'SAG, CHA', arm: 'aucune', wp: 'simples, trident', sk: '2 parmi acrobaties, dressage, histoire, intuition, intimidation, perception, survie, médecine, discrétion', cast: { ab: 'sag', type: 'full', cant: 4 },
-eq: ['Trident (ou arme simple)', 'Luth (ou autre instrument)', 'Sac d\'explorateur ou d\'érudit', 'Focaliseur (symbole de l\'océan)'],
-atk: [['Trident', 'for', '1d6', 'perforant']],
-sc: ['Shape Water', 'Frostbite', 'Guidance', 'Gust'],
-ss: ['Absorb Elements', 'Fog Cloud', 'Shield', 'Create or Destroy Water', 'Hold Person', 'Gust of Wind', 'Pass without Trace', 'Water Breathing', 'Call Lightning', 'Control Water', 'Ice Storm', 'Cone of Cold', 'Maelstrom'] },
-{ n: 'Maître de familier', dv: 10, ca: 'studded', sv: 'DEX, INT', arm: 'légères', wp: 'simples et martiales', sk: '2 parmi acrobaties, dressage, arcanes, tromperie, intimidation, persuasion, escamotage, discrétion, survie',
-eq: ['Deux épées courtes', 'Arbalète légère et 20 carreaux', 'Armure de cuir clouté', 'Sac d\'explorateur', 'Un familier (à choisir avec le MJ)'],
-atk: [['Épée courte', 'fin', '1d6', 'perforant'], ['Arbalète légère', 'dex', '1d8', 'perforant']] },
-{ n: 'Ensorceleur', dv: 6, ca: 'unarm', sv: 'CON, CHA', arm: 'aucune', wp: 'dagues, fléchettes, frondes, bâtons, arbalètes légères', sk: '2 parmi arcanes, intimidation, intuition, persuasion, religion, tromperie', cast: { ab: 'cha', type: 'full', cant: 4 },
-eq: ['Arbalète légère et 20 carreaux', 'Sacoche à composantes', 'Sac d\'exploration souterraine', 'Deux dagues'],
-atk: [['Arbalète légère', 'dex', '1d8', 'perforant'], ['Dague', 'fin', '1d4', 'perforant']],
-sc: ['Fire Bolt', 'Ray of Frost', 'Shocking Grasp', 'Mage Hand', 'Minor Illusion', 'Prestidigitation'],
-ss: ['Magic Missile', 'Shield', 'Burning Hands', 'Sleep', 'Misty Step', 'Scorching Ray', 'Hold Person', 'Fireball', 'Counterspell', 'Haste', 'Fly', 'Polymorph', 'Wall of Fire', 'Cone of Cold', 'Chain Lightning'] },
-{ n: 'Guerrier', dv: 10, ca: 'chain+sh', sv: 'FOR, CON', arm: 'toutes, boucliers', wp: 'simples et martiales', sk: '2 parmi acrobaties, athlétisme, dressage, histoire, intimidation, intuition, perception, survie',
-eq: ['Cotte de mailles', 'Arme de guerre (épée longue) et bouclier', 'Arbalète légère et 20 carreaux', 'Sac d\'exploration souterraine'],
-atk: [['Épée longue', 'for', '1d8', 'tranchant'], ['Arbalète légère', 'dex', '1d8', 'perforant'], ['Hachette', 'for', '1d6', 'tranchant']] },
-{ n: 'Magicien', dv: 6, ca: 'unarm', sv: 'INT, SAG', arm: 'aucune', wp: 'dagues, fléchettes, frondes, bâtons, arbalètes légères', sk: '2 parmi arcanes, histoire, intuition, investigation, médecine, religion', cast: { ab: 'int', type: 'full', cant: 3 },
-eq: ['Bâton', 'Sacoche à composantes', 'Sac d\'érudit', 'Grimoire'],
-atk: [['Bâton', 'for', '1d6', 'contondant'], ['Dague', 'fin', '1d4', 'perforant']],
-sc: ['Fire Bolt', 'Mage Hand', 'Prestidigitation', 'Light', 'Ray of Frost', 'Minor Illusion'],
-ss: ['Magic Missile', 'Shield', 'Mage Armor', 'Sleep', 'Detect Magic', 'Misty Step', 'Invisibility', 'Scorching Ray', 'Fireball', 'Counterspell', 'Fly', 'Haste', 'Dimension Door', 'Polymorph', 'Wall of Force', 'Cone of Cold', 'Teleport'] },
-{ n: 'Moine', dv: 8, ca: 'monk', sv: 'FOR, DEX', arm: 'aucune', wp: 'simples, épées courtes', sk: '2 parmi acrobaties, athlétisme, discrétion, histoire, intuition, religion',
-eq: ['Épée courte', 'Sac d\'exploration souterraine', '10 fléchettes'],
-atk: [['Coup à mains nues', 'fin', '1d4', 'contondant'], ['Épée courte', 'fin', '1d6', 'perforant'], ['Fléchette', 'dex', '1d4', 'perforant']] },
-{ n: 'Occultiste', dv: 8, ca: 'leather', sv: 'SAG, CHA', arm: 'légères', wp: 'simples', sk: '2 parmi arcanes, histoire, intimidation, investigation, nature, religion, tromperie', cast: { ab: 'cha', type: 'pact', cant: 2 },
-eq: ['Arbalète légère et 20 carreaux', 'Sacoche à composantes', 'Sac d\'érudit', 'Armure de cuir', 'Deux dagues'],
-atk: [['Arbalète légère', 'dex', '1d8', 'perforant'], ['Dague', 'fin', '1d4', 'perforant']],
-sc: ['Eldritch Blast', 'Minor Illusion', 'Mage Hand', 'Prestidigitation', 'Chill Touch'],
-ss: ['Hex', 'Hellish Rebuke', 'Armor of Agathys', 'Misty Step', 'Hold Person', 'Darkness', 'Counterspell', 'Fear', 'Hunger of Hadar', 'Banishment', 'Dimension Door'] },
-{ n: 'Paladin', dv: 10, ca: 'chain+sh', sv: 'SAG, CHA', arm: 'toutes, boucliers', wp: 'simples et martiales', sk: '2 parmi athlétisme, intimidation, intuition, médecine, persuasion, religion', cast: { ab: 'cha', type: 'half', cant: 0 },
-eq: ['Cotte de mailles', 'Arme de guerre (épée longue) et bouclier', 'Cinq javelines', 'Sac d\'ecclésiastique', 'Symbole sacré'],
-atk: [['Épée longue', 'for', '1d8', 'tranchant'], ['Javeline', 'for', '1d6', 'perforant']],
-ss: ['Bless', 'Cure Wounds', 'Shield of Faith', 'Compelled Duel', 'Thunderous Smite', 'Divine Favor', 'Lesser Restoration', 'Branding Smite', 'Revivify', 'Aura of Vitality', 'Banishing Smite', 'Death Ward'] },
-{ n: 'Rôdeur', dv: 10, ca: 'scale', sv: 'FOR, DEX', arm: 'légères, intermédiaires, boucliers', wp: 'simples et martiales', sk: '3 parmi athlétisme, discrétion, dressage, intuition, investigation, nature, perception, survie', cast: { ab: 'sag', type: 'half', cant: 0 },
-eq: ['Armure d\'écailles', 'Deux épées courtes', 'Arc long et carquois de 20 flèches', 'Sac d\'exploration souterraine'],
-atk: [['Arc long', 'dex', '1d8', 'perforant'], ['Épée courte', 'fin', '1d6', 'perforant']],
-ss: ['Hunter\'s Mark', 'Cure Wounds', 'Goodberry', 'Ensnaring Strike', 'Pass without Trace', 'Lesser Restoration', 'Spike Growth', 'Conjure Animals', 'Lightning Arrow', 'Freedom of Movement'] },
-{ n: 'Roublard', dv: 8, ca: 'leather', sv: 'DEX, INT', arm: 'légères', wp: 'simples, arbalètes de poing, épées courtes et longues, rapières', sk: '4 parmi acrobaties, athlétisme, discrétion, escamotage, intimidation, intuition, investigation, perception, persuasion, représentation, tromperie',
-eq: ['Rapière', 'Arc court et carquois de 20 flèches', 'Sac de cambrioleur', 'Armure de cuir', 'Deux dagues', 'Outils de voleur'],
-atk: [['Rapière', 'fin', '1d8', 'perforant'], ['Arc court', 'dex', '1d6', 'perforant'], ['Dague', 'fin', '1d4', 'perforant']] },
-{ n: 'Chaman spirituel', dv: 8, ca: 'unarm', sv: 'SAG, CON', arm: 'légères, intermédiaires, boucliers', wp: 'simples, martiales sans les propriétés lourde ou à deux mains', sk: '2 parmi dressage, arcanes, histoire, intuition, médecine, nature, persuasion, perception, religion, discrétion, survie',
-eq: ['Bâton ou lance (ou arme simple)', 'Arbalète légère et 20 carreaux, ou arc court et 20 flèches', 'Sac d\'explorateur ou de prêtre', 'Focus druidique (totem, bâton ou baguette ornée)', 'Trousse de soins'],
-atk: [['Bâton', 'for', '1d6', 'contondant'], ['Arc court', 'dex', '1d6', 'perforant']] },
-{ n: 'Clerc (variante)', dv: 8, ca: 'scale+sh', sv: 'SAG, CHA', arm: 'légères, intermédiaires, boucliers', wp: 'simples', sk: '2 au choix' }
-];
-CLASSES.pop();
-function raceByName(n) { if (n === 'Otterfolk nageur') n = 'Otterfolk pêcheur'; for (var i = 0; i < RACES.length; i++) for (var j = 0; j < RACES[i].o.length; j++) if (RACES[i].o[j].n === n) return RACES[i].o[j]; return null; }
-function classByName(n) { for (var i = 0; i < CLASSES.length; i++) if (CLASSES[i].n === n) return CLASSES[i]; return null; }
-function mod10(n) { return Math.floor((n - 10) / 2); }
+/* races, classes, sous-classes et traits : personnage-regles.js (alias en tête de fichier) */
 function spByEn(e) { for (var i = 0; i < SP.length; i++) if (SP[i].e === e) return SP[i]; return null; }
-
-function subDef(cn) { return SUBS[cn] || null; }
-function sub2Def(cn) { return SUB2[cn] || null; }
-function sub2On(d, sub) { return !!d && (!d.if || sub === d.if); }
-function hbOk(r, sub2) { return !r.hb || r.hb === sub2; }
-function subOptHTML(def, cur) {
-if (!def) return '<option value=""></option>';
-var names = Object.keys(def.o), known = false;
-return '<option value="">— Choisir —</option>' + names.map(function (n) { if (n === cur) known = true; return '<option' + (n === cur ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + (cur && !known ? '<option selected>' + esc(cur) + '</option>' : '');
-}
-
-var BASEF = { 'Guerrier': [
-[1, 'Style de combat', 'un style au choix (Archerie +2 à distance, Défense +1 CA en armure, Duel +2 dégâts à une main, Arme à deux mains, Protection, Combat à deux armes)'],
-[1, 'Second souffle', 'action bonus : regagne 1d10 + niveau de guerrier PV ; 1 utilisation par repos court ou long'],
-[2, 'Fougue', 'une action supplémentaire pendant ton tour ; 1 utilisation par repos court ou long (2 au niveau 17)'],
-[4, 'Amélioration de caractéristiques', '+2 à une caractéristique ou +1 à deux (aussi aux niveaux 6, 8, 12, 14, 16 et 19)'],
-[5, 'Attaque supplémentaire', '2 attaques par action Attaquer (3 au niveau 11, 4 au niveau 20)'],
-[9, 'Inflexible', 'relance un jet de sauvegarde raté et garde le nouveau résultat ; 1 utilisation par repos long (2 au niveau 13, 3 au niveau 17)']
-], 'Druide (enfant de la mer)': [
-[1, 'Né de l\'océan', 'vitesse de nage égale à ta vitesse de marche'],
-[1, 'Défense sans armure', 'sans armure : CA = 10 + mod. de CHA + mod. de SAG'],
-[1, 'Voie des 7 mers', 'niv. 3 Marin (maîtrise des véhicules aquatiques, avantage aux tests, navigation sans carte) ; niv. 10 Bénédiction de l\'océan (toucher : respiration aquatique et vitesse de nage = vitesse, 1 h, bonus de maîtrise fois/repos long) ; niv. 14 Invocation de navire (1 min, à 36 m d\'une grande étendue d\'eau : navire de guerre et 25 matelots pendant 24 h ; 1/repos long ou emplacement de niv. 7+)'],
-[2, 'Flux des marées : défense ondoyante', 'réaction, toi ou un allié à 3 m touché : désavantage au jet d\'attaque ; 1/repos court'],
-[3, 'Voie de l\'océan', 'océan sombre, mer morte ou maelström éternel (voir la sous-classe)'],
-[5, 'Montée des profondeurs', 'Résilience abyssale : résistance au froid, avantage aux JdS contre empoigné ou entravé ; Renforcement aquatique : action bonus, 1 min : +3 m, ignore le terrain difficile non magique, respire sous l\'eau, vision dans le noir 18 m'],
-[7, 'Courants de puissance : bouclier des marées', 'action bonus, 1 min : résistance contondant/perforant/tranchant, 2d6 froid aux créatures qui te touchent au corps à corps ; 1/repos court ou long'],
-[9, 'Marche des vagues', 'tu te déplaces sur les surfaces verticales et les liquides pendant ton tour sans tomber'],
-[15, 'Courroux des profondeurs', 'indiqué au tableau de la source mais non décrit : à préciser avec le MJ']
-], 'Chaman spirituel': [
-[1, 'Perception des esprits', 'tu vois les esprits des morts (fantômes, spectres, incorporels, même invisibles ou éthérés) à 18 m et sens les lieux hantés ; Conseil spirituel : toi ou une créature à 9 m gagne l\'effet d\'Assistance (+1d4), mod. de SAG + bonus de maîtrise fois/repos long, avantage en Intuition avec esprits et morts-vivants ; Communion avec les morts : rituel de 10 min = Communication avec les morts sans emplacement, ou en action pour 1 PE'],
-[2, 'Énergie spirituelle', 'réserve de PE = (niveau + bonus de maîtrise) × 2, récupérée au repos long ; DD de chaman = 8 + bonus de maîtrise + mod. de SAG'],
-[2, 'Frappes liées à l\'âme', 'action bonus, 1 PE, 1 min : +1d8 radiant, nécrotique ou psychique aux attaques d\'arme ; +2 PE pour l\'effet : radiant = Marque empyréenne (avantage contre la cible, plus d\'invisibilité), nécrotique = Déchirure abyssale (tu récupères des PV), psychique = Étreinte des limbes (désavantage aux JdS d\'INT, SAG et CHA jusqu\'à la fin de son prochain tour)'],
-[3, 'Réservoir d\'âmes', 'objet qui garde les âmes capturées : capacité 5 (niv. 3), 6 (4), 7 (5), 8 (6), 9 (8), 10 (10), 11 (12), 12 (14), 13 (16), 14 (18), illimitée (20) ; Moisson d\'âme : créature morte à 9 m dont le corps est intact, action, d20 + SAG + bonus de maîtrise contre DD 10 + FP ; +2 par heure écoulée (max +8), +3 et +2 PE cumulés par échec précédent, +2 par FP au-dessus de ta limite de Forme d\'âme, − bonus de maîtrise si toi ou un allié avez porté le coup fatal ; sans jet si la créature est consentante ; inutilisable sur les créatures sans âme'],
-[3, 'Forme d\'âme', 'action bonus : tu te transformes en créature dont l\'âme est dans le réservoir, durée niveau/2 heures, FP max = niveau/2 (arrondi sup.) ; 2 utilisations (3 au niv. 6, 4 au niv. 11), 1 récupérée au repos court, toutes au repos long, ou 5 PE sans action ; PV temporaires (niveau + mod. de SAG) × 3 ; CA = 13 + mod. de SAG si supérieure ; tu gardes PV, INT, SAG, CHA, capacités de classe et langues'],
-[6, 'Frappes libérées', 'tes attaques en Forme d\'âme sont magiques ; Frappes liées à l\'âme utilisables en forme'],
-[6, 'Canalisation spirituelle : guérison des âmes', 'toucher, action : 1d8 PV par PE dépensé + mod. de SAG (max bonus de maîtrise PE par usage) ; en combat, bonus de maîtrise fois avant 10 min de recharge ; chaque PE supplémentaire à l\'activation divise par deux la recharge (min 1 min)'],
-[7, 'Canalisation spirituelle : garde-spectre', 'action bonus, 3 PE : toi ou une créature à 9 m résiste au contondant, perforant et tranchant 1 min ; +1 PE par minute en plus (max 10 min) ; +1 PE par créature en plus (jusqu\'au mod. de SAG) ; recharge 10 min'],
-[9, 'Canalisation spirituelle : résonance astrale', 'action bonus, 5 PE : tu hérites d\'un déplacement, d\'un sens, d\'un trait ou d\'une attaque d\'une âme du réservoir (autre que ta Forme d\'âme) pendant 1 min, DD = DD de chaman ; +1 PE : +1 min (max 10) ; +2 PE : autre déplacement ; +3 PE : second trait ou seconde attaque (même âme au niv. 9, autre âme au niv. 15) ; ni sorts ni actions légendaires ; recharge 1 h'],
-[11, 'Ruine fantôme', 'action, 4 PE, créature visible à 18 m : JdS de SAG, échec = 2d10 force et étourdie jusqu\'à la fin de ton prochain tour (paralysée si échec de 5 ou plus), moitié si réussite ; +2 PE = +1d10 (max 10d10) ; 2 utilisations par repos long (3 au niv. 15, 4 au niv. 17)'],
-[14, 'Canalisation spirituelle : éclipse éthérée', 'action, 6 PE, concentration, 1 min : aura de 9 m autour de toi ; JdS de SAG à l\'entrée ou au début du tour : désavantage aux JdS de FOR, DEX et CON, aux tests d\'INT, SAG et CHA et aux attaques jusqu\'au début de son prochain tour (réussite : immunisé au désavantage d\'attaque 24 h) ; +1 PE rayon 18 m ; +2 PE tests de FOR, DEX, CON ; +3 PE pas de réactions ; +4 PE vitesse réduite de moitié ; recharge 1 h'],
-[18, 'Zénith du lieur d\'âmes', 'au début de chacun de tes tours tu regagnes 1 PE si le réservoir contient une âme ; Conseil sans fin : +1d4 aux jets de SAG, INT et CHA ; Résilience : résistance radiant et psychique, immunité nécrotique, ni charmé, effrayé ni possédé'],
-[18, 'Conduit éternel', 'action, 12 PE, 1 min : Convergence spectrale (Résonance astrale : deux traits, attaques ou déplacements d\'une même âme) ; Fantôme vivant (réaction, 4 PE : résistance à tous les dégâts d\'une attaque) ; Frappes d\'âme (+mod. de SAG aux dégâts d\'une attaque, psychique, nécrotique ou radiant) ; Échos des disparus (réaction, 5 PE, créature morte à 9 m : écho 1 min = gardien (PV temporaires = moitié de ses PV, max 50), ombre vengeresse (une attaque) ou savoir d\'outre-tombe (une question)) ; 1/repos long']
-], 'Maître de familier': [
-[1, 'Familier du maître', 'forme permanente, parle ta langue et t\'appelle « maître » ; PV 10 (20 au niv. 4, 30 au niv. 10, 40 au niv. 16), CA = la tienne +1 ; s\'il meurt, tu le ramènes au repos long ; tu ne peux que le renvoyer temporairement'],
-[2, 'Arme du familier', 'action du familier : il devient une arme selon son animal (chauve-souris glaive, chat hache d\'armes, crabe deux marteaux légers, grenouille/crapaud fléau, faucon/aigle épée longue, lézard deux serpes, pieuvre fouet, chouette pique, quipper morgenstern, rat lance, corbeau rapière, hippocampe bouclier, serpent dague empoisonnée, araignée filet, belette pic de guerre) ; dégâts magiques ; reprend sa forme après 5 coups réussis, puis 2 minutes avant de pouvoir se retransformer'],
-[3, 'Voie du familier', 'élémentaire, sauvage ou arcanique (voir la sous-classe)'],
-[5, 'Attaque supplémentaire', 'deux attaques par action Attaquer (trois au niv. 14)'],
-[7, 'Sens du familier', 'télépathie à 45 m ; tu peux choisir de percevoir par sa vue ou son ouïe'],
-[9, 'Forme du familier', 'action : tu fusionnes avec la forme animale (tes PV et tes caractéristiques mentales restent) ; 1/repos court ou long ; fin à 0 PV, après 5 min ou par action ; niv. 15 : forme géante ; niv. 18 : à 0 PV tu reviens à 1 PV (le familier tombe à 0), durée 10 min'],
-[11, 'Animal totem', 'réaction, 1/repos long, selon l\'animal : chat/grenouille/rat = double mod. de DEX à un JdS de DEX ; chauve-souris/faucon/chouette/corbeau = moitié des dégâts de chute et pas de renversement ; pieuvre/quipper/hippocampe = pas de désavantage sous l\'eau 1 min ; crabe/lézard/belette = avantage aux attaques et JdS de For ; serpent/araignée = fin de l\'état empoisonné'],
-[13, 'Arme du familier améliorée', 'dés de dégâts doublés ; l\'arme tient 10 coups réussis'],
-[20, 'Familier ultime', 'dépense une utilisation d\'Animal totem en réaction pour deux attaques d\'arme supplémentaires ; Animal totem soigne aussi 1d10 + 20 PV']
-] };
-function baseTraits(cn, lvl) {
-var l = BASEF[cn];
-if (!l) return '';
-return 'Capacités de ' + cn + ' :\n' + l.filter(function (f) { return f[0] <= lvl; }).map(function (f) { return '• niv. ' + f[0] + ' ' + f[1] + ' : ' + f[2]; }).join('\n');
-}
-function subTraits(cn, lvl, sub, sub2) {
-var out = [], d = subDef(cn), d2 = sub2Def(cn);
-if (d && sub) {
-var fs = d.o[sub];
-if (fs) {
-if (lvl < d.lv) out.push(d.l + ' : ' + sub + ' (choisie au niveau ' + d.lv + ').');
-else out.push(d.l + ' : ' + sub + '.\n' + fs.filter(function (f) { return f[0] <= lvl; }).map(function (f) { return '• niv. ' + f[0] + ' ' + f[1] + (f[2] ? ' : ' + f[2] : ''); }).join('\n'));
-}
-}
-if (d2 && sub2On(d2, sub) && sub2 && d2.o[sub2] != null) out.push(d2.l + ' : ' + sub2 + (lvl < d2.lv ? ' (au niveau ' + d2.lv + ')' : ' — ' + d2.o[sub2]) + '.');
-return out.join('\n');
-}
-function classesFromX(x) {
-x = x || {};
-if (Array.isArray(x.classes) && x.classes.length) return x.classes.map(function (c) { return { n: String(c.n || ''), lv: Math.max(1, Math.min(20, int(c.lv, 1))), sub: String(c.sub || ''), sub2: String(c.sub2 || '') }; });
-return [{ n: String(x.classe || ''), lv: Math.max(1, Math.min(20, int(x.niveau, 5))), sub: String(x.sub || ''), sub2: String(x.sub2 || '') }];
-}
-function classLine(list) {
-return list.filter(function (c) { return c.n; }).map(function (c) { return c.n + ' ' + c.lv + (c.sub || c.sub2 ? ' (' + [c.sub, c.sub2].filter(Boolean).join(', ') + ')' : ''); }).join(' / ');
-}
 var MC_REQ = { 'Barbare': { a: ['for'] }, 'Barde': { a: ['cha'] }, 'Clerc': { a: ['sag'] }, 'Druide': { a: ['sag'] }, 'Guerrier': { o: ['for', 'dex'] }, 'Moine': { a: ['dex', 'sag'] }, 'Paladin': { a: ['for', 'cha'] },
 'Rôdeur': { a: ['dex', 'sag'] }, 'Druide (enfant de la mer)': { a: ['sag'] }, 'Chaman spirituel': { a: ['sag'], min: 16 }, 'Roublard': { a: ['dex'] }, 'Ensorceleur': { a: ['cha'] }, 'Occultiste': { a: ['cha'] }, 'Magicien': { a: ['int'] } };
 function mcWarn(list, sc) {
@@ -9477,6 +9321,7 @@ if (isOwner === true && myViewer && String(a.from || '') === myViewer) return tr
 var pid = actOwnPid(a);
 if (!pid) return false;
 if (a.t === 'join' || a.t === 'mih') return String(a.pid || '') === pid;
+if (a.t === 'atq' || a.t === 'dgt' || a.t === 'sorz') return !!window.tylCoups && actIsMine(byId(a.actor), pid) && !window.tylCoups.check(a, byId(a.actor), S);
 if (!a.actor) return a.t === 'say';
 if (!actIsMine(byId(a.actor), pid)) return false;
 if (a.t === 'hp' || a.t === 'roll' || a.t === 'eco') return !!window.tylPJ && !window.tylPJ.check(a, byId(a.actor), S);
@@ -9489,6 +9334,82 @@ if (why) { logLine('Action refusée (' + a.t + ' : ' + why + ')'); return; }
 if (a.t === 'roll' && !P.take(a.from)) { logLine('Jet ignoré : trop de jets de la même joueuse (5 par 10 s)'); return; }
 var why2 = P.apply(a, c, { mutate: mutate, logLine: logLine, ecoOf: ecoOf, quiet: csQuiet, conc: concHit, critMin: critMin });
 if (why2) logLine('Action refusée (' + a.t + ' : ' + why2 + ')');
+}
+/* attaques des joueuses en Simplifié (combat-coups.js) : ce fichier ne fait que lui prêter les règles d'ici */
+var coupsDebit = null;
+function coupsSort(e, r, fn) { var sv = cast; cast = castFor(e, spellAb(r, e)); try { return fn(); } finally { cast = sv; } }
+/* l'arme d'un PJ telle que la nouvelle vue la propose (même lecture que nv-donnees) : le message ne donne que son numéro */
+function coupsArme(c, i) {
+var raw = atksRaw(c), e = libFor(c), m = null, x;
+if (!raw.length) {
+x = e && e.x && Array.isArray(e.x.atk) ? e.x.atk[i] : null;
+return x ? { nom: String(x.n || 'Arme'), bonus: int(x.b, 0), parts: parseDmg(String(x.d || '') + ' ' + String(x.t || '')), mel: true } : null;
+}
+x = raw[i];
+if (!x) return null;
+try { m = arModel(c, i, {}); } catch (err) { m = null; }
+return { nom: x.n, bonus: m ? m.bonus : x.b, parts: (m ? m.parts : x.dmg) || [], mel: m ? m.mel !== false : true };
+}
+function coupsUsage(e) {
+var u = tkOK(e) ? tkUse(e) : null, o = {}, k, m;
+if (!u) return o;
+for (k in u.sl) if (int(u.sl[k], 0)) o['s' + k] = int(u.sl[k], 0);
+if (u.pa) o.p = int(u.pa, 0);
+for (k in u.rs) {
+if ((m = /^sp:(.*)$/.exec(k))) o['i' + m[1]] = int(u.rs[k], 0);
+else if ((m = /^Arcanum(\d)$/.exec(k))) o['a' + m[1]] = int(u.rs[k], 0);
+}
+return o;
+}
+/* « Refuser » : le MJ remet sur la fiche l'emplacement payé par ce lancement */
+function coupsRendre(c, k, conc) {
+var e = libFor(c);
+if (!e || !tkOK(e)) return false;
+tkW(e, function (u) {
+var m = /^(s|a|i|p)(.*)$/.exec(k), cle;
+function moins(o, x) { if (int(o[x], 0) > 0) o[x] = int(o[x], 0) - 1; }
+if (!m) return;
+if (m[1] === 'p') u.pa = Math.max(0, u.pa - 1);
+else if (m[1] === 's') moins(u.sl, m[2]);
+else { cle = m[1] === 'a' ? 'Arcanum' + m[2] : 'sp:' + m[2]; moins(u.rs, cle); }
+if (conc && u.conc === conc) u.conc = '';
+});
+return true;
+}
+/* une demande « À valider » (arrivée ou tranchée) : l'annulation générale ne remonte pas au-delà, sinon elle rendrait PV et carnet à moitié */
+function coupsFige() { undoStack = []; redoStack = []; mutSeq++; render(); }
+function coupsH() {
+return { S: function () { return S; }, byId: byId, mutate: mutate, mutateFin: function (fn) { fn(); render(); save(); }, logLine: logLine, takeDmg: takeDmg, acNow: acNow, condHas: condHas, zSave: zSave, bMap: bMap,
+extraAtk: extraAtk, critMin: critMin, ecoOf: ecoOf, spell: spByEn, spellKind: spellKind, libFor: libFor, connait: function (c, r) { var e = libFor(c); return !!(e && spHas(e, r)); },
+incapable: function (c) { return condHas(c, INCAP); }, arme: coupsArme,
+cast: function (e, r) { return castFor(e, spellAb(r, e)); }, parts: function (e, r, niv) { return coupsSort(e, r, function () { return spellParts(r, niv); }); },
+niveau: function (e) { return castFor(e, '').lvl; }, usage: coupsUsage, conc: function (e) { return tkOK(e) ? tkUse(e).conc : ''; },
+pacte: function (e) { var s = tkOK(e) ? tkSlots(e) : null; return s && s.pact ? s.pact.lvl : 0; },
+gratuit: function (e, r) { var g; if (!tkOK(e)) return true; g = spGrant(e, r); return !!(g && g.max != null && g.max === 0); },
+rendre: coupsRendre, fige: coupsFige, d20: function () { return dr(20); }, nat1: snNat1, setFx: function (k, src, dst, n) { setFx(k, src, dst, n, ''); } };
+}
+function coupsVoir() {
+if (role !== 'joueur' && window.tylCoups && simple()) try { window.tylCoups.observe(coupsH()); } catch (err) { /* fiches pas encore chargées */ }
+}
+function coupsAct(a, c, essai) {
+if (!c || !window.tylCoups) return;
+if (!essai) {
+if (!coupsDebit) coupsDebit = window.tylPJ.makeLimiter(20, 10000);
+if (!coupsDebit.take(a.from, Date.now())) { logLine('Attaque ignorée : trop d\'envois de la même joueuse'); return; }
+}
+/* la dépense de l'emplacement peut arriver après le message : on patiente un peu */
+var n = essai || 0;
+if (window.tylCoups.apply(a, c, coupsH(), n >= 8) === 'attend') setTimeout(function () { var c2 = byId(a.actor); if (c2) coupsAct(a, c2, n + 1); }, 800);
+}
+function coupsDecide(id, oui) {
+if (role === 'joueur' || !window.tylCoups || !window.tylCoups.decide(String(id), oui, coupsH())) return;
+uxToast(oui ? 'Attaque appliquée' : 'Attaque refusée');
+}
+function coupsAnnule(id) {
+var won0 = !!S.won;
+if (!window.tylCoups || !window.tylCoups.annule(String(id), coupsH())) return;
+if (won0 && !S.won && window.tylPV) window.tylPV.restart(S, true);
+uxToast('↶ Attaque annulée');
 }
 function procAction0(a) {
 if (!actAllowed(a)) { logLine(simple() && window.tylCS.forbidden(a.t) ? 'Action refusée en mode Simplifié (' + a.t + ')' : (a.t === 'hp' || a.t === 'roll' || a.t === 'eco') ? 'Action refusée (' + a.t + ' hors des règles du mode Simplifié)' : 'Action refusée (personnage non attribué à l\'expéditrice)'); return; }
@@ -9506,6 +9427,7 @@ mutate(function () { S.combatants.push(cc); if (pcj) S.combatants.push(pcj); }, 
 return;
 }
 if (a.t === 'hp' || a.t === 'roll' || a.t === 'eco') { csPjAct(a, c); return; }
+if (a.t === 'atq' || a.t === 'dgt' || a.t === 'sorz') { coupsAct(a, c); return; }
 if (!c && a.t !== 'say') return;
 if (a.t === 'prop') { propAction(c, a); return; }
 if (a.t === 'move' && !S.activeId && int(a.free, 0)) {
@@ -11997,181 +11919,12 @@ $('pvRulesBtn').addEventListener('click', function () { rlAction('ov', '', null)
 $('rlOvX').addEventListener('click', function () { $('rlOv').hidden = true; });
 
 var CLP_DATA = window.TD.CLP_DATA;
-var CLP_COL = { Barbare: '#A4471F', Guerrier: '#7A5A3A', Moine: '#2A7D86', Roublard: '#4B5368' };
-var CLP_ALIAS = { 'Druide (enfant de la mer)': 'Druide' };
-var CLP_SUBA = { 'Voie du guerrier totem': 'Voie du guerrier totémique', 'Duperie': 'Domaine de la ruse', 'Voie de la paume': 'Voie de la main ouverte', 'Escroc arcanique': 'Arnaqueur arcanique' };
-var CLP_TIER = { 1: 1, 5: 1, 11: 1, 17: 1 };
-var CLP_XL = { sorts_de_domaine: 'Sorts de domaine', sorts_de_serment: 'Sorts de serment', liste_sorts_etendue: 'Liste de sorts étendue', sorts_de_cercle_par_terrain: 'Sorts de cercle selon le terrain',
-table_incantation: 'Table d\'incantation', manoeuvres: 'Manœuvres', disciplines_elementaires: 'Disciplines élémentaires', invocations_occultes: 'Invocations occultes',
-tours: 'Tours de magie connus', sorts_connus: 'Sorts connus', emplacements: 'Emplacements', prerequis: 'Prérequis' };
-var CLP_LS = 'tylchronicle-clp-v1';
-var clpSt = { m: { c: -1, s: {}, me: null, touched: false }, p: { c: -1, s: {}, me: null, touched: false } };
-function clpCol(d) { return (typeof PCOL !== 'undefined' && PCOL[d.nom]) || CLP_COL[d.nom] || '#5A5F73'; }
-function clpIx(n) { n = CLP_ALIAS[n] || n; for (var i = 0; i < CLP_DATA.length; i++) if (CLP_DATA[i].nom === n) return i; return -1; }
-function clpSubIx(d, n) {
-if (!n) return -1;
-var t = String(CLP_SUBA[n] || n).toLowerCase(), i;
-for (i = 0; i < d.sous_classes.length; i++) if (d.sous_classes[i].nom.toLowerCase() === t) return i;
-for (i = 0; i < d.sous_classes.length; i++) { var m = d.sous_classes[i].nom.toLowerCase(); if (m.length > t.length && m.slice(-t.length - 1) === ' ' + t) return i; }
-return -1;
-}
-function clpMe() {
-try {
-if (role !== 'joueur') return null;
-var e = myEntry();
-if (!e || !e.x) return null;
-var out = { first: -1, nm: e.name || '' }, list = classesFromX(e.x);
-list.forEach(function (c) {
-var ci = clpIx(c.n);
-if (ci < 0 || out[ci]) return;
-out[ci] = { lv: c.lv, si: clpSubIx(CLP_DATA[ci], c.sub) };
-if (out.first < 0) out.first = ci;
-});
-return out.first < 0 ? null : out;
-} catch (x) { return null; }
-}
-function clpVerif(o, sub) { return !!(o && (o.verif || o.origine)) || !!(sub && (sub.verif || sub.origine)); }
-function clpVTag(o, sub) {
-if (!clpVerif(o, sub)) return '';
-var t = (o && o.origine) || (sub && sub.origine) || 'Donnée lue par OCR, à relire dans le Manuel des joueurs';
-return ' <span class="clp-v" title="' + esc(t) + '">à vérifier</span>';
-}
-function clpCell(v) { return v === null || v === undefined || v === '' ? '<span class="muted" aria-label="aucun">—</span>' : esc(v); }
-function clpPick(pre) {
-var st = clpSt[pre];
-return '<div class="clp-pick" role="group" aria-label="Classe">' + CLP_DATA.map(function (d, i) {
-return '<button type="button" data-clp="cls:' + i + '" aria-pressed="' + (st.c === i) + '" style="--cc:' + clpCol(d) + '"><i aria-hidden="true"></i>' + esc(d.nom) + (st.me && st.me[i] ? '<em title="Classe de ta fiche">niv. ' + esc(st.me[i].lv) + '</em>' : '') + '</button>';
-}).join('') + '</div>';
-}
-function clpXLb(x) { return CLP_XL[x] || String(x).replace(/_/g, ' '); }
-function clpXBody(v) {
-var h = '', lb = clpXLb;
-if (Array.isArray(v)) {
-h = '<ul class="clp-xl">' + v.map(function (o) {
-if (!o || typeof o !== 'object') return '<li>' + esc(o) + '</li>';
-var r = '<li>' + (o.nom ? '<b>' + esc(o.nom) + '</b>' : '');
-Object.keys(o).forEach(function (f) { if (f === 'nom' || o[f] === null || o[f] === '') return; r += (f === 'effet' || f === 'explication' ? ' : ' + esc(o[f]) : ' <span class="muted">(' + esc(lb(f)) + ' : ' + esc(o[f]) + ')</span>'); });
-return r + '</li>';
-}).join('') + '</ul>';
-} else if (v && typeof v === 'object') {
-var ks = Object.keys(v), num = ks.every(function (x) { return /^\d+$/.test(x); });
-if (num) {
-var inner = ks.some(function (x) { return v[x] && typeof v[x] === 'object'; }), cols = [];
-if (inner) ks.forEach(function (x) { Object.keys(v[x] || {}).forEach(function (f) { if (cols.indexOf(f) < 0) cols.push(f); }); });
-h = '<div class="clp-tw"><table class="clp-t"><thead><tr><th scope="col">Niveau</th>' + (inner ? cols.map(function (f) { return '<th scope="col">' + esc(lb(f)) + '</th>'; }).join('') : '<th scope="col">Sorts</th>') + '</tr></thead><tbody>' +
-ks.map(function (x) { return '<tr><td class="lv">' + esc(x) + '</td>' + (inner ? cols.map(function (f) { return '<td>' + clpCell((v[x] || {})[f]) + '</td>'; }).join('') : '<td>' + clpCell(v[x]) + '</td>') + '</tr>'; }).join('') + '</tbody></table></div>';
-} else {
-h = ks.map(function (x) { return '<h4>' + esc(x) + '</h4>' + (v[x] && typeof v[x] === 'object' ? clpXBody(v[x]) : '<p>' + esc(v[x]) + '</p>'); }).join('');
-}
-} else h = '<p>' + esc(v) + '</p>';
-return h;
-}
-function clpExtra(k, v) { return '<details class="clp-more"><summary>' + esc(clpXLb(k)) + (Array.isArray(v) ? ' (' + v.length + ')' : '') + '</summary><div>' + clpXBody(v) + '</div></details>'; }
-function clpBody(pre) {
-var st = clpSt[pre], ci = st.c, d = CLP_DATA[ci];
-if (!d) return '';
-var me = st.me && st.me[ci], si = st.s[ci] != null ? st.s[ci] : (me ? me.si : -1), sub = si >= 0 ? d.sous_classes[si] : null;
-var cols = [];
-d.niveaux.forEach(function (n) { Object.keys(n.colonnes || {}).forEach(function (k) { if (cols.indexOf(k) < 0) cols.push(k); }); });
-var subLv = {};
-if (sub) sub.aptitudes.forEach(function (a, j) { (subLv[a.niv] = subLv[a.niv] || []).push(j); });
-var h = '<section class="clp-head"><h2>' + esc(d.nom) + '</h2><p>' + esc(d.resume || '') + '</p><dl class="clp-facts">' +
-'<div class="dv"><dt>Dé de vie</dt><dd>' + esc(d.des_vie || '—') + '</dd></div><div><dt>Caractéristique d\'incantation</dt><dd>' + esc(d.carac_incantation || '—') + '</dd></div></dl>' +
-'<p class="clp-src">Source : ' + esc(d.source || '') + '</p>' +
-(me ? '<p class="clp-me">★ Ta fiche' + (st.me.nm ? ' (' + esc(st.me.nm) + ')' : '') + ' : ' + esc(d.nom) + ' niveau ' + esc(me.lv) + '. Ta ligne est surlignée dans le tableau.</p>' : '') + '</section>';
-if (d.sous_classes.length) {
-h += '<section class="clp-sec"><h3>Sous-classe</h3><div class="clp-subs" role="group" aria-label="Sous-classe">' +
-'<button type="button" class="chip" data-clp="sub:-1" aria-pressed="' + (si < 0) + '">Aucune</button>' +
-d.sous_classes.map(function (o, j) { return '<button type="button" class="chip" data-clp="sub:' + j + '" aria-pressed="' + (si === j) + '">' + esc(o.nom) + (o.niveau_obtention ? ' <small>niv. ' + esc(o.niveau_obtention) + '</small>' : '') + clpVTag(o) + (me && me.si === j ? ' <small>★</small>' : '') + '</button>'; }).join('') + '</div></section>';
-}
-h += '<section class="clp-sec"><h3>Tableau de progression</h3><p class="clp-legend"><span><i class="clp-dot" aria-hidden="true"></i>Aptitude de classe</span>' + (sub ? '<span><i class="clp-dot ss" aria-hidden="true"></i>' + esc(sub.nom) + '</span>' : '') + '<span>Touche une aptitude pour lire son explication.</span></p>' +
-'<div class="clp-tw"><table class="clp-t" id="clpT_' + pre + '" aria-label="Progression : ' + esc(d.nom) + '"><thead><tr><th scope="col">Niveau</th><th scope="col">Bonus de maîtrise</th><th scope="col">Aptitudes</th>' +
-cols.map(function (k) { return '<th scope="col">' + esc(k) + '</th>'; }).join('') + '</tr></thead><tbody>';
-d.niveaux.forEach(function (n) {
-var L = n.niv, isMe = me && me.lv === L;
-h += '<tr data-lv="' + L + '" class="' + (CLP_TIER[L] ? 'tier' : '') + (isMe ? ' me' : '') + '"' + (isMe ? ' aria-current="true"' : '') + '><td class="lv">' + L + (isMe ? '<span class="clp-you">toi</span>' : '') + '</td><td class="pb">+' + esc(n.maitrise) + '</td><td class="ap">' +
-(n.aptitudes || []).map(function (a, k) { return '<button type="button" class="clp-a" data-clp="a:' + L + ':' + k + '" aria-expanded="false" aria-controls="clpx_' + pre + '_' + L + '_' + k + '">' + esc(a) + clpVTag(d.aptitudes[a]) + '</button>'; }).join('') +
-(subLv[L] || []).map(function (j) { var a = sub.aptitudes[j]; return '<button type="button" class="clp-a ss" data-clp="s:' + j + '" aria-expanded="false" aria-controls="clpx_' + pre + '_s' + j + '">' + esc(a.nom) + clpVTag(a, sub) + '</button>'; }).join('') +
-(!(n.aptitudes || []).length && !(subLv[L] || []).length ? '<span class="muted">—</span>' : '') + '</td>' +
-cols.map(function (k) { return '<td>' + clpCell((n.colonnes || {})[k]) + '</td>'; }).join('') + '</tr>';
-});
-h += '</tbody></table></div></section>';
-var occ = {}, grp = {}, lvs = [];
-d.niveaux.forEach(function (n) { (n.aptitudes || []).forEach(function (a) { (occ[a] = occ[a] || []).push(n.niv); }); });
-function add(L, html) { if (!grp[L]) { grp[L] = []; lvs.push(L); } grp[L].push(html); }
-Object.keys(d.aptitudes).forEach(function (a) {
-var o = d.aptitudes[a], L = int(o.niv, (occ[a] || [1])[0]), more = (occ[a] || []).filter(function (x) { return x !== L; });
-add(L, '<article class="clp-it"><b>' + esc(a) + '</b>' + clpVTag(o) + (more.length ? '<span class="clp-xm">aussi ' + (more.length > 1 ? 'aux niveaux ' : 'au niveau ') + more.join(', ') + '</span>' : '') + '<p>' + esc(o.explication || '') + '</p></article>');
-});
-if (sub) sub.aptitudes.forEach(function (a) { add(int(a.niv, 1), '<article class="clp-it ss"><b>' + esc(a.nom) + '</b>' + clpVTag(a, sub) + '<span class="clp-xm">' + esc(sub.nom) + '</span><p>' + esc(a.explication || '') + '</p></article>'); });
-lvs.sort(function (a, b) { return a - b; });
-h += '<section class="clp-sec"><h3>Toutes les aptitudes' + (sub ? ' (avec ' + esc(sub.nom) + ')' : '') + '</h3><ol class="clp-all">' + lvs.map(function (L) {
-return '<li><span class="clp-lvb"><small>Niv.</small>' + L + '</span><div class="clp-its">' + grp[L].join('') + '</div></li>';
-}).join('') + '</ol></section>';
-var ex = [];
-Object.keys(d).forEach(function (k) { if (['nom', 'des_vie', 'carac_incantation', 'resume', 'niveaux', 'aptitudes', 'sous_classes', 'source'].indexOf(k) < 0) ex.push(clpExtra(k, d[k])); });
-if (sub) Object.keys(sub).forEach(function (k) { if (['nom', 'aptitudes', 'niveau_obtention', 'verif', 'origine'].indexOf(k) < 0) ex.push(clpExtra(k, sub[k])); });
-if (ex.length) h += '<section class="clp-sec"><h3>Compléments</h3>' + ex.join('') + '</section>';
-return h;
-}
-function clpShow(pre) {
-var root = $('clp_' + pre);
-if (!root) return;
-var d = CLP_DATA[clpSt[pre].c];
-if (!d) { $('clpP_' + pre).innerHTML = ''; $('clpB_' + pre).innerHTML = '<p class="muted">Contenu protégé non chargé (disponible après connexion).</p>'; return; }
-root.style.setProperty('--cc', clpCol(d));
-$('clpP_' + pre).innerHTML = clpPick(pre);
-$('clpB_' + pre).innerHTML = clpBody(pre);
-}
-function clpMount(pre) {
-var host = $(pre === 'm' ? 'clpMain' : 'clpOvBody'), st = clpSt[pre];
-if (!host) return;
-if (pre === 'p') st.me = clpMe();
-if (pre === 'p' && st.me && !st.touched) st.c = st.me.first;
-if (st.c < 0 && pre === 'm') { try { st.c = clpIx(localStorage.getItem(CLP_LS) || ''); } catch (x) { st.c = -1; } }
-if (st.c < 0) st.c = 0;
-host.innerHTML = '<div class="clp" id="clp_' + pre + '" data-pre="' + pre + '"><p class="clp-intro">Tableau de progression de chaque classe, du niveau 1 au niveau 20, avec l\'explication de chaque aptitude (Manuel des joueurs, D&amp;D 5e).</p><div id="clpP_' + pre + '"></div><div class="clp-body" id="clpB_' + pre + '" aria-live="polite"></div></div>';
-clpShow(pre);
-}
-function clpTog(pre, b) {
-var id = b.getAttribute('aria-controls'), row = $(id), open = b.getAttribute('aria-expanded') === 'true';
-if (!row) {
-var st = clpSt[pre], d = CLP_DATA[st.c], k = String(b.dataset.clp).split(':'), tr = b.closest('tr'), nm, o, sub = null, meta, L = int(tr.dataset.lv, 1);
-if (k[0] === 'a') { nm = (d.niveaux[L - 1].aptitudes || [])[int(k[2], 0)]; o = d.aptitudes[nm] || {}; meta = 'Niveau ' + L + ' · aptitude de classe'; }
-else { sub = d.sous_classes[st.s[st.c] != null ? st.s[st.c] : -1] || null; o = sub ? sub.aptitudes[int(k[1], 0)] : null; if (!o) return; nm = o.nom; meta = 'Niveau ' + L + ' · ' + sub.nom; }
-row = document.createElement('tr');
-row.id = id; row.className = 'clp-x' + (sub ? ' ss' : '');
-row.innerHTML = '<td colspan="' + tr.children.length + '"><div class="clp-xd"><b>' + esc(nm || '') + '</b>' + clpVTag(o, sub) + '<span class="clp-xm">' + esc(meta) + '</span><p>' + esc((o && o.explication) || 'Pas d\'explication dans les données.') + '</p></div></td>';
-var ref = tr;
-while (ref.nextElementSibling && ref.nextElementSibling.classList.contains('clp-x')) ref = ref.nextElementSibling;
-ref.parentNode.insertBefore(row, ref.nextSibling);
-open = false;
-}
-row.hidden = open;
-b.setAttribute('aria-expanded', open ? 'false' : 'true');
-}
-function clpOvOpen() { $('clpOv').hidden = false; clpMount('p'); try { $('clpOvX').focus(); } catch (x) { /* ignoré */ } }
-function clpOvClose() { if ($('clpOv').hidden) return; $('clpOv').hidden = true; try { $('pvProgBtn').focus(); } catch (x) { /* ignoré */ } }
-document.addEventListener('click', function (ev) {
-var b = ev.target && ev.target.closest ? ev.target.closest('[data-clp]') : null;
-if (!b) { if (ev.target && ev.target.id === 'clpOv') clpOvClose(); return; }
-var root = b.closest('.clp'), pre = root && root.dataset.pre;
-if (!pre || !clpSt[pre]) return;
-var st = clpSt[pre], k = String(b.dataset.clp).split(':');
-if (k[0] === 'cls') {
-st.c = int(k[1], 0); st.touched = true;
-if (pre === 'm') { try { localStorage.setItem(CLP_LS, CLP_DATA[st.c].nom); } catch (x) { /* ignoré */ } }
-clpShow(pre);
-var nb = root.querySelector('[data-clp="cls:' + st.c + '"]'); if (nb) nb.focus();
-} else if (k[0] === 'sub') {
-st.s[st.c] = int(k[1], -1); clpShow(pre);
-var sb = root.querySelector('[data-clp="sub:' + st.s[st.c] + '"]'); if (sb) sb.focus();
-} else if (k[0] === 'a' || k[0] === 's') clpTog(pre, b);
-});
-document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && $('clpOv') && !$('clpOv').hidden) clpOvClose(); });
+/* Tableau de progression : progression.js. Absent ou en erreur : ces trois entrées ne font rien, le reste du site continue. */
+try { if (window.tylProg) window.tylProg.bind({ $: $, esc: esc, int: int, myEntry: myEntry, classesFromX: classesFromX, pcol: PCOL, data: function () { return CLP_DATA; }, role: function () { return role; } }); } catch (e) { /* ignoré */ }
+function clpIx(n) { try { return window.tylProg.ix(n); } catch (e) { return -1; } }
+function clpSubIx(d, n) { try { return window.tylProg.subIx(d, n); } catch (e) { return -1; } }
+function clpMount(pre) { try { window.tylProg.mount(pre); } catch (e) { /* ignoré */ } }
 $('tabProg').addEventListener('click', function () { setView('prog'); });
-$('pvProgBtn').addEventListener('click', clpOvOpen);
-$('clpOvX').addEventListener('click', clpOvClose);
 
 function acNow(t) {
 var a = int(t && t.ac, 10);
@@ -12747,6 +12500,7 @@ rlInit(db);
 libCol = db.collection('library');
 libCol.onSnapshot(function (snap) {
 lib = snap.docs.map(function (ds) { return normLib(ds.data() || {}, ds.id); });
+coupsVoir();
 sortLib();
 libLoaded = true;
 render(); announce(); renderPvSpells(); migChSync();
@@ -12854,7 +12608,7 @@ function capList(e) {
 var out = [];
 classesFromX(e.x).forEach(function (c) {
 if (c.n !== 'Guerrier') return;
-out.push({ k: 'souffle', n: 'Second souffle', res: 'Second souffle', eco: 'b', cost: 'action bonus', d: 'regagne 1d10 + ' + c.lv + ' PV', lv: c.lv });
+out.push({ k: 'souffle', n: 'Second souffle', res: 'Second souffle', eco: 'b', cost: 'action bonus', d: 'regagne 1d10 + ' + c.lv + ' PV · 1 au repos court, tout au repos long', lv: c.lv });
 if (c.lv >= 2) out.push({ k: 'fougue', n: 'Fougue', res: 'Fougue', eco: 'x', cost: 'après ton action', d: 'une action supplémentaire (attaques comprises) ce tour' });
 if (c.lv >= 9) out.push({ k: 'inflex', n: 'Inflexible', res: 'Inflexible', eco: '', cost: 'sur un jet de sauvegarde raté', d: 'relance le jet, tu gardes le nouveau résultat' });
 var mg = mgOf(e, c), chosen = Array.isArray(e.x.man) ? e.x.man : [];
@@ -12935,7 +12689,7 @@ else if (n === 'Clerc' && l >= 2) out.push({ k: 'Conduit divin', n: 'Conduit div
 else if (n === 'Druide' && l >= 2) out.push({ k: 'Forme sauvage', n: 'Forme sauvage', max: 2, r: 'c', d: 'prendre la forme d\'une bête' });
 else if (n === 'Ensorceleur' && l >= 2) out.push({ k: 'Points de sorcellerie', n: 'Points de sorcellerie', max: l, r: 'l', d: 'métamagie, création d\'emplacements' });
 else if (n === 'Guerrier') {
-out.push({ k: 'Second souffle', n: 'Second souffle', max: 1, r: 'c', d: 'action bonus : 1d10 + niveau de guerrier PV' });
+out.push({ k: 'Second souffle', n: 'Second souffle', max: l >= 10 ? 4 : l >= 4 ? 3 : 2, r: 'c', rc: 1, d: 'action bonus : 1d10 + niveau de guerrier PV' });
 if (l >= 2) out.push({ k: 'Fougue', n: 'Fougue', max: l >= 17 ? 2 : 1, r: 'c', d: 'une action supplémentaire (une seule fois par tour)' });
 if (l >= 9) out.push({ k: 'Inflexible', n: 'Inflexible', max: l >= 17 ? 3 : l >= 13 ? 2 : 1, r: 'l', d: 'relancer un jet de sauvegarde raté' });
 var mg = mgOf(e, c);
@@ -13470,21 +13224,29 @@ var o = {};
 classesFromX(e.x).forEach(function (c) { var cl = classByName(c.n); if (cl) o[cl.dv] = (o[cl.dv] || 0) + c.lv; });
 return o;
 }
+/* repos : charges des objets rendues (long : toutes ; court : recharge « court »), cachées comprises, sans rien afficher. Chaque fiche ne remet que SA dépense (objet du groupe).
+   UN seul endroit : les deux vues et le MJ passent par tkRest. */
+function tkCharges(e, long) {
+var n = 0;
+migs.forEach(function (g) {
+var c = (g.pid === e.id || g.pid === 'all') && g.charges;
+if (c && int(c.max, 0) > 0 && (long || c.recharge === 'c') && e.x && e.x.chg && int(e.x.chg[g.id], 0) > 0) { e.x.chg[g.id] = 0; n++; }
+});
+return n;
+}
 function tkRest(e, kind) {
 if (e.x && e.x.benis) e.x.benis = null;   /* un repos met fin à la Bénédiction */
 tkW(e, function (u) {
-tkRes(e).forEach(function (r) { if (kind === 'long' || r.r === 'c') delete u.rs[r.k]; });
+if (tkCharges(e, kind === 'long')) migChSync();
+tkRes(e).forEach(function (r) {
+if (kind !== 'long' && r.r !== 'c') return;
+var reste = kind !== 'long' && r.rc ? Math.min(r.max, int(u.rs[r.k], 0)) - r.rc : 0;   /* rc : recharge partielle au repos court (nombre rendu) */
+if (reste > 0) u.rs[r.k] = reste; else delete u.rs[r.k];
+});
 u.pa = 0;
 if (kind === 'long') {
 u.sl = {}; u.conc = ''; u.lr = int(u.lr, 0) + 1;
-var hd = tkHD(e), tot = 0;
-Object.keys(hd).forEach(function (k) { tot += hd[k]; });
-var back = Math.max(1, Math.floor(tot / 2));
-Object.keys(hd).sort(function (a, b) { return b - a; }).forEach(function (k) {
-var cur = int(u.hd[k], 0), g = Math.min(cur, back);
-back -= g; u.hd[k] = cur - g;
-if (!u.hd[k]) delete u.hd[k];
-});
+u.hd = {};   /* règles 2024 : le repos long rend tous les dés de vie */
 }
 });
 }
@@ -13492,12 +13254,12 @@ function concOf(c) {
 var e = c ? libFor(c) : null, s = e && e.x && e.x.use && e.x.use.conc ? String(e.x.use.conc) : '';
 return s || (c && condHas(c, 'Concentration') ? 'sort' : '');   /* la fiche, ou la puce « Concentration » (monstres, PNJ) */
 }
-/* à chaque instance de dégâts (attaque, zone, retrait à la main, action joueuse) : un rappel « Jet de Constitution DD X », X = max(10, moitié des dégâts arrondie à l'inférieur). Appelé dans mutate(). */
+/* à chaque instance de dégâts (attaque, zone, retrait à la main, action joueuse) : un rappel « Jet de Constitution DD X », X = max(10, moitié des dégâts arrondie à l'inférieur), au plus 30 (règles 2024). Appelé dans mutate(). */
 function concHit(c, n) {
 var s = concOf(c);
 if (!s || !(n >= 1)) return '';
 if (c.hp <= 0) { delete c.cr; return ' · concentration sur ' + s + ' brisée'; }
-var dd = Math.max(10, Math.floor(n / 2));
+var dd = Math.min(30, Math.max(10, Math.floor(n / 2)));
 c.cr = (c.cr || []).concat([dd]).slice(-6);
 return ' · ⚠ concentration (' + s + ') : jet de Con DD ' + dd;
 }
@@ -13571,7 +13333,7 @@ var used = Math.min(r.max, int(u.rs[r.k], 0)), k = esc(r.k);
 h += '<div class="tkl"><span class="tkn" title="' + esc(r.d || '') + '">' + esc(r.n) + '</span>';
 if (r.max <= 12) h += tkPips(e, r.n, r.max, used, 'data-tk="rs" data-e="' + id + '" data-k="' + k + '"');
 else h += '<span class="tkctr"><button type="button" class="btn sm" data-tk="rd" data-e="' + id + '" data-k="' + k + '" data-d="5">−5</button><button type="button" class="btn sm" data-tk="rd" data-e="' + id + '" data-k="' + k + '" data-d="1">−1</button><button type="button" class="btn sm" data-tk="rd" data-e="' + id + '" data-k="' + k + '" data-d="-1">+1</button></span>';
-h += '<span class="tkv">' + (r.max - used) + '/' + r.max + ' · ' + (r.r === 'c' ? 'repos court' : 'repos long') + '</span>';
+h += '<span class="tkv">' + (r.max - used) + '/' + r.max + ' · ' + (r.rc ? r.rc + ' au repos court, tout au repos long' : r.r === 'c' ? 'repos court' : 'repos long') + '</span>';
 if (full && r.cu != null) h += '<button type="button" class="btn sm" data-tk="cdel" data-e="' + id + '" data-k="' + r.cu + '" aria-label="Retirer ' + esc(r.n) + '">×</button>';
 h += '</div>';
 });
@@ -13674,7 +13436,7 @@ var t = ev.target;
 if (t && t.dataset && t.dataset.tkin) tkAdd[t.dataset.tkin] = t.value;
 });
 $('restShort').addEventListener('click', function () {
-lib.forEach(function (en) { if ((hasTag(en, 'PJ') || en.ct === 'pj') && tkOK(en)) tkRest(en, 'court'); });
+lib.forEach(function (en) { if ((hasTag(en, 'PJ') || en.ct === 'pj') && (tkOK(en) || (en.x && en.x.chg))) tkRest(en, 'court'); });
 logLine('Repos court : les ressources de repos court sont rechargées');
 });
 

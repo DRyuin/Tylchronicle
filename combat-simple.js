@@ -79,7 +79,7 @@
     return (Array.isArray(c.dur) ? c.dur : []).slice(0, DUR_N).filter(isObj).map(function (e) { return { k: str(e.k, 40), n: Math.max(0, Math.min(DUR_MAX, int(e.n, 0))) }; });
   }
 
-  function viewParty(c) {
+  function viewParty(c, S) {
     var e = plain(c.eco), d = plain(c.ds);
     var o = {
       id: str(c.id, 40), name: str(c.name, 60), base: str(c.base, 60), libId: str(c.libId, 60), owner: str(c.owner, 40), kind: c.kind === 'pj' ? 'pj' : 'mj',
@@ -93,6 +93,8 @@
     if (Array.isArray(c.dur) && c.dur.length) o.du = viewDur(c);   /* durées des effets : PJ et compagnons seulement (jamais un ennemi) */
     if (c.atk) o.atk = str(c.atk, 200);   /* attaques notées par le MJ sur la carte du PJ : armes de la page joueuse (C2) */
     if (c.cid) o.cid = str(c.cid, 40);
+    var cp = typeof root !== 'undefined' && root && root.tylCoups;
+    if (cp && c.co) { var co = cp.voir(c.co, S, c.id); if (co) o.co = co; }   /* réponses aux attaques (combat-coups.js) */
     return o;
   }
   function viewFoe(c) {
@@ -115,10 +117,14 @@
     var shown = [];
     list.forEach(function (c) {
       if (hidden(c, byId)) return;
-      shown.push(party(c, byId) ? viewParty(c) : viewFoe(c));
+      shown.push(party(c, byId) ? viewParty(c, S) : viewFoe(c));
     });
     var act = '', foe = 0, a = S.activeId != null ? byId[S.activeId] : null;
     if (a) { if (hidden(a, byId)) foe = 1; else act = str(a.id, 40); }
+    /* une cible cachée depuis : son identifiant ne sort pas non plus */
+    var vus = {};
+    shown.forEach(function (c) { vus[c.id] = 1; });
+    shown.forEach(function (c) { if (c.co) c.co.l.forEach(function (x) { if (x.tgt && !vus[x.tgt]) x.tgt = ''; }); });
     var v = { v: 1, mode: 'simple', round: Math.max(1, int(S.round, 1)), act: act };
     if (foe) v.foe = 1;
     if (S.won) v.won = 1;

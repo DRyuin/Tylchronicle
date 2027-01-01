@@ -91,6 +91,11 @@
     NV.annonce(T.denyMsg('a', g.why));
     return false;
   }
+  function compterAttaque(e) {
+    if (!e.combat.commence || !monTour(e)) return;
+    compteAtk(e); atk.n++; garderAtk();
+    if (!cases(e).a) coche('a', 1); else repeins();
+  }
   function habiller() {
     if (!J || !J.d20 || J.nvCombat) return;
     J.nvCombat = true;
@@ -102,16 +107,17 @@
       arme = armeDe(e, o.nom);
       if (arme && !peutAttaquer(e)) return null;
       if (!budget()) return null;
+      if (NV.coups && NV.coups.saisie()) {   /* vrais dés : l'attaque compte, mais la joueuse lit son dé */
+        NV.coups.saisirToucher(function () { if (arme) compterAttaque(etat()); });   /* « Annuler » ne dépense rien */
+        return null;
+      }
       for (k in o) p[k] = o[k];
       manuel = p.avantage === undefined ? (J.prendreAvantage ? J.prendreAvantage() : 0) : p.avantage;
       av = avantage(manuel);
       p.avantage = av ? (av.mode === 'a' ? 1 : av.mode === 'd' ? -1 : 0) : manuel;
       if (av) p.sources = { a: av.a.length > 0, d: av.d.length > 0 };
       j = d20.call(J, p);
-      if (arme && e.combat.commence && monTour(e)) {
-        compteAtk(e); atk.n++; garderAtk();
-        if (!cases(e).a) coche('a', 1); else repeins();
-      }
+      if (arme) compterAttaque(e);
       return j;
     };
     J.des = function (o) {
@@ -120,6 +126,7 @@
       return des.apply(J, arguments);
     };
     J.envoi = function (texte, j) {
+      if (j.coup && NV.coups) return NV.coups.envoi(j);   /* attaque avec cible : le MJ écrit lui-même la ligne du journal */
       var e = etat(), t = enCombatSimple(e) ? titreAncien(e, j) : null, p, r;
       if (t === null) return envoi.apply(this, arguments);
       p = { nom: t, total: j.total, detail: j.detail, expr: j.expr, nat: j.nat };
@@ -176,9 +183,15 @@
   /* ---------------- tour ---------------- */
   function finEnCours(e) { return !!(fin && e.combat && fin.cle === cleTour(e) && Date.now() - fin.at < ATTENTE_FIN); }
   function finir() {
-    var e = etat(), r;
+    var e = etat();
     if (!monTour(e) || finEnCours(e)) return;
     if (J && J.solde) J.solde();   /* le jet qui attendait un second dé part avant la fin du tour */
+    if (NV.coups && (NV.coups.aLancer() || NV.coups.enCours())) { NV.coups.rappel(finirVraiment); return; }
+    finirVraiment();
+  }
+  function finirVraiment() {
+    var e = etat(), r;
+    if (!monTour(e) || finEnCours(e)) return;
     r = NV.d.finTour();
     if (refus(r)) { fin = { cle: cleTour(e), at: Date.now() }; NV.annonce('Fin de tour envoyée', r.note || ''); }
     repeins();
@@ -418,6 +431,7 @@
     /* une seule fois par tour : si le MJ revient à un tour déjà montré, on propose sans déplacer */
     var avant = suivi.mien;
     suivi.mien = monTour(e);
+    if (avant && !suivi.mien && J && J.solde) J.solde();   /* le MJ est passé au suivant : le jet en attente part maintenant */
     if (monTour(e) && !suivi.vus[k]) { suivi.vus[k] = 1; appelle('À toi de jouer'); }
     else if (debut) appelle('Un combat commence');
     else if (monTour(e) && !avant && NV.lieu() !== 'heros') propose('À toi de jouer');

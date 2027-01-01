@@ -175,12 +175,58 @@
     if (s.soin && expr && j) c.soin = j.total;
   }
 
-  function action(sid, quoi, cibles) {
+  /* combat Simplifié : la cible se choisit AVANT toute dépense ; rend vrai si la suite a été prise en main */
+  function viser(sid, quoi, vrai) {
+    vrai = vrai || mem.vrai === sid;
+    var K = NV.coups, e = NV.d.etat(), s = e.sorts.filter(function (x) { return x.e === sid; })[0], c, st, niv, l;
+    if (!K || !K.actif() || !s || e.lectureSeule) return false;
+    var zone = !s.attaque && s.des && !s.soin && (s.sauvegarde || sid === 'Magic Missile');
+    if (!zone && !(s.attaque && s.des)) return false;
+    c = oublieSiPerdu(s, e);
+    if (quoi === 'degats' && s.attaque) {
+      st = K.degats(s.n, sid);
+      if (!st) return false;
+      if (st.bloque) { NV.annonce(st.raison); return true; }
+      if (!K.joignable() || !libre('jet' + sid + quoi)) return true;
+      if (!c) c = mem.cours[sid] = fiche(s, st.niv || s.niv, s.des, e);
+      c.d = Math.min(c.d, c.max - 1);
+      var parts = [{ d: c.des, t: s.typeDegats || '' }];   /* un sort : un seul total */
+      var lancer = function () { NV.jets.critique(st.crit); K.avec({ t: 'dgt', ref: st.ref, nom: s.n, parts: parts, vrais: st.vrai }, function () { jette(s, c, 'degats', NV.d.etat()); }); repeins(); };
+      if (st.vrai) K.saisirDegats(s.n, st, parts, lancer); else lancer();
+      return true;
+    }
+    if (s.conc && e.conc && e.conc !== s.n && mem.confirme !== sid) { mem.vrai = vrai ? sid : null; return false; }   /* d'abord « Lancer quand même » */
+    mem.vrai = null;
+    if (!K.joignable()) return true;
+    if (s.attaque) {
+      K.viser(s.n, function (cible) {
+        /* un sort déjà payé garde son niveau, même sans emplacement restant */
+        var x = NV.d.etat(), y = mem.cours[sid], suite = y && (peut(y, 'touche') || concentre(x, s));
+        var coup = { t: 'atq', ref: K.ref(), tgt: cible.id, nom: s.n, sort: sid, niv: !s.niv ? 0 : suite ? y.niv : niveauBeni(x, s) };
+        (vrai ? K.vrai : K.avec)(coup, function () { action(sid, 'touche', null, true); });
+      });
+      return true;
+    }
+    l = niveaux(e, s); niv = l.indexOf(mem.niv[sid]) >= 0 ? mem.niv[sid] : l[0] || s.niv;
+    if (c && c.persiste) niv = c.niv || niv;
+    function partir(coup) { coup.t = 'sorz'; coup.ref = K.ref(); coup.sort = sid; coup.niv = niv; coup.nom = s.n; coup.type = s.typeDegats || ''; K.avec(coup, function () { action(sid, quoi, null, true, coup.tirs); }); }
+    if (sid === 'Magic Missile') K.repartir(s.n, combien(s, niv, e), function (tirs) { partir({ tirs: tirs }); });
+    else K.plusieurs(s.n, function (ids) { partir({ cibles: ids }); });
+    return true;
+  }
+  /* concentration perdue : le lancement ne vaut plus, il faudra relancer le sort */
+  function oublieSiPerdu(s, e) {
+    var c = mem.cours[s.e];
+    if (c && s.conc && c.persiste && e.conc !== s.n) { delete mem.cours[s.e]; c = undefined; }
+    return c;
+  }
+  function action(sid, quoi, cibles, vise, tirs) {
     var e = NV.d.etat(), s, c, r, niv, opts, choix, l;
     s = e.sorts.filter(function (x) { return x.e === sid; })[0];
     if (!s) return;
+    if (!vise && viser(sid, quoi)) return;
     if (e.lectureSeule) { NV.annonce(e.raison); return; }
-    c = mem.cours[sid];
+    c = oublieSiPerdu(s, e);
     if (sid === BENI && c && (cibles || !concentre(e, s))) { delete mem.cours[sid]; c = undefined; }
     if (quoi === 'lancer') { if (c && c.persiste && c.des) quoi = 'degats'; }
     if (peut(c, quoi)) { if (libre('jet' + sid + quoi)) { jette(s, c, quoi, e); repeins(); } return; }
@@ -202,9 +248,11 @@
     if (!r.ok) { NV.annonce(r.raison); repeins(); return; }
     e = NV.d.etat();
     c = mem.cours[sid] = fiche(s, r.niv, reunit(r.des.map(function (x) { return x.d; })), e);
+    if (NV.coups) NV.coups.niveau(r.niv);   /* le niveau réellement dépensé part avec l'attaque */
     c.ecrit = r.ecrit && NV.d.annulable();
     c.n = r.ecriture;
     c.sig = sig(e);
+    if (tirs) { c.max = 1; c.des = tirs.length + 'd4+' + tirs.length; }   /* tous les projectiles d'un coup */
     if (r.niv > s.niv && !RAYONS[sid]) {
       if (!c.des) c.note = 'Lancé au niveau ' + r.niv + ' : l\'effet en plus est écrit dans la description.';
       else if (c.des.replace(/\s/g, '') === s.des.replace(/\s/g, '')) c.note = 'Au niveau ' + r.niv + ', les dés restent les mêmes : lis la description pour le reste.';
@@ -257,12 +305,19 @@
     rang.appendChild(tete);
     acts = el('div', 'nv-acts');
     function b(texte, quoi, nom) { var x = bouton('', texte, function () { action(s.e, quoi); }, quoi + ':' + s.e, nom); x.disabled = e.lectureSeule; if (vide) x.className = 'nv-so-vide'; acts.appendChild(x); }
+    var st = s.attaque && s.des && NV.coups && NV.coups.actif() ? NV.coups.degats(s.n, s.e) : null;
     if (s.attaque) {
       b('Toucher ' + signe(s.bonus), 'touche', 'Toucher ' + signe(s.bonus) + ', ' + s.n);
-      if (s.des) b('Dégâts', 'degats', 'Dégâts, ' + s.n);
+      if (s.des) b(st && !st.bloque && st.crit ? 'Dégâts critiques' : 'Dégâts', 'degats', 'Dégâts, ' + s.n);
+      if (st) {
+        if (st.bloque) acts.lastChild.disabled = true;
+        var v = bouton('nv-cp-vrais', 'Vrais dés', function () { if (NV.coups.joignable()) viser(s.e, 'touche', true); }, 'vrai:' + s.e, 'Vrais dés, ' + s.n);
+        v.disabled = e.lectureSeule; acts.appendChild(v);
+      }
     } else if (concentre(e, s) && s.des) b(s.soin ? 'Soins' : 'Dégâts', 'degats', (s.soin ? 'Soins, ' : 'Dégâts, ') + s.n);
     else b(vide ? 'Épuisé' : 'Lancer', 'lancer', (vide ? 'Épuisé, ' : 'Lancer ') + s.n);
     rang.appendChild(acts); li.appendChild(rang);
+    if (st) li.appendChild(el('p', 'nv-cp-raison', st.bloque ? 'Dégâts : ' + st.raison : 'Touché : ' + st.cible + (st.crit ? ' (critique)' : '') + '.'));
 
     if (l.length > 1 && (s.superieur || RAYONS[s.e])) {
       var g = el('div', 'nv-so-niv'), choisi = l.indexOf(mem.niv[s.e]) >= 0 ? mem.niv[s.e] : l[0];
@@ -341,7 +396,7 @@
     liste.decks.hidden = !e.nbDecks;
     if (e.sorts.length <= 8) mem.filtre = '';
     for (k in mem.cours) if (!e.sorts.some(function (s) { return s.e === k && (!s.conc || e.conc === s.n); })) delete mem.cours[k];
-    cle = JSON.stringify([e.pid, e.sorts, e.emplacements, e.pacte, e.conc, e.deck, e.lectureSeule, e.pv, e.niveau, e.bourse, e.sac, e.ressources, e.objets]);
+    cle = JSON.stringify([e.pid, e.sorts, e.emplacements, e.pacte, e.conc, e.deck, e.lectureSeule, e.pv, e.niveau, e.bourse, e.sac, e.ressources, e.objets, NV.coups ? NV.coups.sig() : '']);
     if (!forcer && box.nvSig === cle && liste.des === !!w.Des) return;
     box.nvSig = cle; liste.des = !!w.Des;
     redessine(box, function () {

@@ -16,6 +16,7 @@
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="combat-simple.css">
 <link rel="stylesheet" href="combat-joueuse.css">
+<link rel="stylesheet" href="combat-coups.css">
 <link rel="stylesheet" href="pv-fiche.css">
 <link rel="stylesheet" href="livre.css">
 <link rel="stylesheet" href="salle-lecture.css">
@@ -133,7 +134,7 @@
 <div id="dockStack">
 <div id="sndMini" hidden></div>
 <aside id="jdock" aria-label="Journal">
-  <button type="button" id="jdBtn" aria-expanded="false" aria-controls="log"><b>Journal</b><span id="jdLast"></span><i aria-hidden="true">▾</i></button>
+  <button type="button" id="jdBtn" aria-expanded="false" aria-controls="log"><b>Journal</b><em id="jdAtt" role="status" hidden></em><span id="jdLast"></span><i aria-hidden="true">▾</i></button>
   <ol class="log" id="log" aria-live="polite"></ol>
 </aside>
 </div>
@@ -484,6 +485,7 @@
 <script src="shim-livres.js"></script>
 <script src="data.js"></script>
 <script src="combat-simple.js"></script>
+<script src="combat-coups.js"></script>
 <script src="combat-onglets.js"></script>
 <script src="combat-joueuse.js"></script>
 <script src="tableau-lien.js"></script>
@@ -492,11 +494,13 @@
 <script src="pv-fiche.js"></script>
 <script src="aujourdhui.js"></script>
 <script src="recherche.js"></script>
+<script src="progression.js"></script>
 <script src="decks-modele.js"></script>
 <script src="decks.js"></script>
 <script src="decks-mj.js"></script>
 <script src="nv-donnees.js"></script>
 <script src="nv-coeur.js"></script>
+<script src="personnage-regles.js"></script>
 <script src="app.js"></script>
 <script src="tableau-modele.js"></script>
 

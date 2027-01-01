@@ -9,7 +9,7 @@
   var pile = [], attente = 0, file = [], surveillees = [], minuteurToast = 0, tableauVu = '', fermeMenu = null, fermePv = null;
   var LS_VUE = 'tyl-nv', LS_TXT = 'tyl-nv-texte';
   var LIEUX = [['heros', 'Héros'], ['sorts', 'Sorts'], ['sac', 'Sac'], ['saga', 'Saga']];
-  var MODULES = ['des.js', 'nv-jets.css', 'nv-jets.js', 'nv-heros.css', 'nv-heros.js', 'nv-sorts.css', 'nv-sorts.js', 'nv-sac.js', 'nv-combat.css', 'nv-combat.js', 'nv-saga.css', 'nv-saga.js', 'nv-livre.css', 'nv-livre.js', 'nv-charges.js'];
+  var MODULES = ['des.js', 'nv-jets.css', 'nv-jets.js', 'nv-heros.css', 'nv-heros.js', 'nv-sorts.css', 'nv-sorts.js', 'nv-sac.js', 'nv-combat.css', 'nv-combat.js', 'nv-coups.css', 'nv-coups.js', 'nv-saga.css', 'nv-saga.js', 'nv-livre.css', 'nv-livre.js', 'nv-charges.js'];
   var I = {
     heros: '<path d="M5 13a8 8 0 0 1 16 0v6l-4 3v-7h-3v5h-2v-5H9v7l-4-3zM13 5V2"/>',
     sorts: '<path d="M13 23c-5 0-8-3-8-7 0-5 5-6 5-13 4 2 6 5 6 8 1-1 1-2 1-3 3 2 4 5 4 8 0 4-3 7-8 7zm0 0c-2 0-3-1-3-3s2-2 3-5c2 2 3 3 3 5s-1 3-3 3"/>',

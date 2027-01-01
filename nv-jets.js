@@ -132,7 +132,7 @@
   function envoie(j) {
     if (!j || j.envoye || j.vide || j.illisible) return; j.envoye = true;
     var r = null;
-    try { r = J.envoi(texte(j), { nom: j.nom + (j.titre ? ' · ' + j.titre.replace(' !', '') : ''), total: j.total, detail: detail(j), expr: formule(j), nat: j.genre === 'd20' ? j.garde : 0 }); } catch (e) { if (g.console) g.console.warn('envoi du jet impossible'); }
+    try { r = J.envoi(texte(j), { nom: j.nom + (j.titre ? ' · ' + j.titre.replace(' !', '') : ''), total: j.total, detail: detail(j), expr: formule(j), nat: j.genre === 'd20' ? j.garde : 0, coup: j.coup, propres: j.propres, crit: j.crit }); } catch (e) { if (g.console) g.console.warn('envoi du jet impossible'); }
     if (r && r.ok === false) { j.avis = r.raison || 'Le MJ n\'a pas reçu ce jet.'; if (ui && courant === j) ui.sous.textContent = j.avis; }
   }
   /* le jet en attente d'un éventuel second dé part maintenant */
@@ -150,6 +150,7 @@
     panneau = el('div'); panneau.id = 'nv-jet'; panneau.hidden = true; panneau.setAttribute('role', 'region'); panneau.setAttribute('aria-label', 'Résultat du jet');
     var tete = el('div', 'nv-jh'), noms = el('div', 'nv-jn'), t = el('b', 'nv-jt'), s = el('span', 'nv-js'), b = el('button', 'nv-jb'), c = el('div', 'nv-jc'), a = el('div', 'nv-apr'), moins = el('button', 'nv-jb', 'Désavantage'), plus = el('button', 'nv-jb', 'Avantage'), dit = el('p', 'nv-vh');
     noms.appendChild(t); noms.appendChild(s); tete.appendChild(noms); tete.appendChild(b); a.appendChild(el('span', '', 'Second dé')); a.appendChild(moins); a.appendChild(plus);
+    var garde = el('button', 'nv-jb nv-garde', 'Garder ce jet'); a.appendChild(garde); garde.addEventListener('click', function () { if (origine && doc.body.contains(origine) && !origine.disabled) origine.focus(); solde(); });
     panneau.appendChild(tete); panneau.appendChild(c); panneau.appendChild(a); doc.body.appendChild(panneau);
     dit.id = 'nv-dit'; dit.setAttribute('role', 'status'); dit.setAttribute('aria-live', 'polite'); doc.body.appendChild(dit);
     ui = { titre: t, sous: s, bouton: b, plaques: c, apres: a, dit: dit, moins: moins, plus: plus };
@@ -185,6 +186,7 @@
     if (origine && ui.apres.contains(doc.activeElement) && doc.body.contains(origine)) origine.focus();
     if (j.type === 'attaque') arme = j.bon === 1;
     var i = journal.indexOf(a.jet.entree); j.entree = { nom: j.nom, total: j.total, detail: detail(j), t: Date.now() };
+    j.coup = a.jet.coup;
     if (i >= 0) journal[i] = j.entree; else journal.unshift(j.entree);
     envoie(j);
     var des_ = j.des.map(function (d, n) { return { f: d.f, v: d.v, perdu: d.perdu, fixe: n !== 1 }; });
@@ -238,8 +240,12 @@
   }
   function part(j, o) {
     construit(); solde(); note(j);
+    j.coup = NV.coups ? NV.coups.prend() : null;   /* attaque en combat : la cible choisie suit ce jet, second dé compris */
     origine = doc.activeElement && doc.activeElement !== doc.body && !panneau.contains(doc.activeElement) ? doc.activeElement : null;
-    if (j.genre === 'd20' && j.y === null) attente = { jet: j, opts: o, t: setTimeout(function () { if (attente && attente.jet === j) solde(); }, J.delai) };
+    if (j.genre === 'd20' && j.y === null) {
+      attente = { jet: j, opts: o, t: setTimeout(function () { if (attente && attente.jet === j) solde(); }, J.delai) };
+      if (j.coup && NV.coups) NV.coups.garde(j);   /* notée tout de suite : un rechargement ne la perd pas */
+    }
     else envoie(j);
     anime(j, o, j.des);
     return j;

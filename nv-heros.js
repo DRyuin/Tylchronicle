@@ -78,13 +78,35 @@
   function toucher(i) {
     var x = arme(i);
     if (!x.a || !seul('atk' + i)) return;
-    /* Champion : un 19 (ou 18) est aussi un coup critique, second dé compris (réglé par les jets) */
+    var K = NV.coups;
+    if (!K || !K.actif()) { jetToucher(x); return; }
+    if (!K.joignable()) return;
+    K.viser(x.a.nom, function (c) { K.avec(coupDe(x.a, c), function () { jetToucher(x); }); });
+  }
+  /* Champion : un 19 (ou 18) est aussi un coup critique, second dé compris (réglé par les jets) */
+  function jetToucher(x) {
     d20(nomAttaque(x.a), benir(x.e, x.a.lignes.map(function (l) { return [nomLigne(l[0]), l[1]]; })), 'attaque', x.e.critique);
     peintCrit();
   }
+  function coupDe(a, c) { return { t: 'atq', ref: NV.coups.ref(), tgt: c.id, nom: a.nom, arme: a.i }; }
+  function vrais(i) {
+    var x = arme(i), K = NV.coups;
+    if (!x.a || !K || !K.actif() || !pret() || !seul('atk' + i) || !K.joignable()) return;
+    K.viser(x.a.nom, function (c) { K.vrai(coupDe(x.a, c), function () { jetToucher(x); }); });
+  }
   function degats(i) {
-    var x = arme(i), a = x.a, l, abil = null, k, mods = [], exprs, m, plat;
+    var x = arme(i), a = x.a, K = NV.coups, st, parts;
     if (!a || !a.des.length || !pret() || !seul('dmg' + i)) return;
+    st = K && K.degats(a.nom, '');
+    if (!st) { jetDegats(x); return; }
+    if (st.bloque) { NV.annonce(st.raison); return; }
+    if (!K.joignable()) return;
+    parts = a.des.map(function (p) { return { d: p.d, t: p.t || '' }; });
+    function lancer() { J.critique(st.crit); K.avec({ t: 'dgt', ref: st.ref, nom: a.nom, parts: parts, vrais: st.vrai }, function () { jetDegats(x); }); }
+    if (st.vrai) K.saisirDegats(a.nom, st, parts, lancer); else lancer();
+  }
+  function jetDegats(x) {
+    var a = x.a, l, abil = null, k, mods = [], exprs, m, plat;
     exprs = a.des.map(function (p) { return p.d; });
     l = a.lignes[0] ? a.lignes[0][0] : '';
     for (k in COURT) if (COURT[k] === l) abil = k;
@@ -99,8 +121,22 @@
   }
   /* chaque jet posé, second dé compris, peut armer ou désarmer le critique */
   function surJournal() { peintCrit(); peintLog(); }
+  /* en combat : « Dégâts » attend que l'attaque ait touché ; le MJ dit si c'est un critique */
+  function peintCoups() {
+    var K = NV.coups, combat = !!(K && K.actif());
+    if (!armes || !E) return;
+    Array.prototype.forEach.call(armes.querySelectorAll('.nv-arme'), function (r, i) {
+      var a = E.attaques[i], dm = r.querySelector('.nv-dmg'), p = r.querySelector('.nv-cp-raison'), v = r.querySelector('.nv-cp-vrais'), st;
+      if (!a || !dm) return;
+      st = combat ? K.degats(a.nom, '') : null;
+      dm.disabled = !a.des.length || !!(st && st.bloque);
+      if (p) { p.hidden = !st; txt(p, !st ? '' : st.bloque ? 'Dégâts : ' + st.raison : 'Touché : ' + st.cible + (st.crit ? ' (critique)' : '') + '.'); }
+      if (st) { txt(dm, st.crit && !st.bloque ? 'Dégâts critiques' : 'Dégâts'); dm.classList.toggle('nv-crit', !!(st.crit && !st.bloque)); att(dm, 'aria-label', (st.crit && !st.bloque ? 'Dégâts critiques, dés doublés, ' : 'Dégâts, ') + a.nom); }
+      if (v) v.hidden = !combat;
+    });
+  }
   function peintCrit() {
-    var on = !!(J && J.critiqueArmee && J.critiqueArmee());
+    var on = !!(J && J.critiqueArmee && J.critiqueArmee() && !(NV.coups && NV.coups.actif()));
     if (!armes) return;
     var note = armes.parentNode.querySelector('.nv-critnote');
     if (note) { note.hidden = !on || !E || !E.attaques.length; txt(note, on ? 'Coup critique : les dés des prochains dégâts sont doublés.' : ''); }
@@ -124,7 +160,10 @@
         d.appendChild(el('b', '', a.nom)); d.appendChild(el('p', 'nv-soft nv-num')); r.appendChild(d);
         t = btn('nv-atk nv-num', '', function () { toucher(a.i); }); t.setAttribute('data-k', 'atk' + a.i);
         dm = btn('nv-dmg', 'Dégâts', function () { degats(a.i); }); dm.setAttribute('data-k', 'dmg' + a.i); dm.setAttribute('data-nom', a.nom);
-        acts.appendChild(t); acts.appendChild(dm); r.appendChild(acts); b.appendChild(r);
+        acts.appendChild(t); acts.appendChild(dm);
+        var v = btn('nv-cp-vrais', 'Vrais dés', function () { vrais(a.i); }); v.setAttribute('data-k', 'vrai' + a.i); v.setAttribute('aria-label', 'Vrais dés, ' + a.nom); v.hidden = true; acts.appendChild(v);
+        var rs = el('p', 'nv-cp-raison'); rs.setAttribute('role', 'status'); rs.hidden = true; d.appendChild(rs);
+        r.appendChild(acts); b.appendChild(r);
       });
     });
     var rangs = armes.querySelectorAll('.nv-arme');
@@ -135,6 +174,7 @@
       r.querySelector('.nv-dmg').disabled = !a.des.length;
     });
     peintCrit();
+    peintCoups();
   }
 
   /* ---------------- capacités et recharges ---------------- */
@@ -249,7 +289,7 @@
     e.ressources.forEach(function (r, i) {
       var row = rows[i];
       var desc = r.desc ? r.desc.charAt(0).toUpperCase() + r.desc.slice(1) + (/[.!?]$/.test(r.desc) ? ' ' : '. ') : '';
-      txt(row.querySelector('.nv-desc'), desc + (QUAND[r.recharge] || ''));
+      txt(row.querySelector('.nv-desc'), desc + (r.rc ? r.rc + ' au repos court, tout au repos long.' : QUAND[r.recharge] || ''));
       Array.prototype.forEach.call(row.querySelectorAll('.nv-pip'), function (p, k) {
         var on = k < r.reste;
         p.classList.toggle('nv-off', !on); p.disabled = ro;

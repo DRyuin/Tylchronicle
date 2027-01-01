@@ -1,0 +1,21 @@
+/* panneaux « Qui attaques-tu ? » et vrais dés */
+#nv-cible{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center}
+#nv-cible .nv-cp-boite{background:var(--nv-shade,#1a0e07);color:var(--nv-ink,#f6ead6);border:2px solid var(--nv-keyb,#c98a45);width:100%;max-width:460px;max-height:85vh;overflow:auto;padding:16px;border-radius:14px 14px 0 0;display:flex;flex-direction:column;gap:8px;box-sizing:border-box}
+#nv-cible h2{margin:0;font-size:1.1rem;color:var(--nv-ink,#f6ead6)}
+#nv-cible small{color:var(--nv-soft,#d3bd9d)}
+#nv-cible button{min-height:44px;border-radius:8px}
+#nv-cible .nv-cp-cible{display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left;width:100%}
+#nv-cible .nv-cp-cible[aria-pressed="true"],#nv-cible .nv-cp-nat button[aria-pressed="true"]{outline:3px solid currentColor;outline-offset:-3px;font-weight:700}
+#nv-cible .nv-cp-rep{display:grid;grid-template-columns:1fr 48px 32px 48px;gap:8px;align-items:center;text-align:center}
+#nv-cible .nv-cp-rep span{text-align:left}
+#nv-cible .nv-cp-rep small{display:block}
+#nv-cible .nv-cp-champ{display:flex;flex-direction:column;gap:4px}
+#nv-cible button{color:var(--nv-ink,#f6ead6);background:var(--nv-key,#3a2616);border:1px solid var(--nv-keyb,#c98a45)}
+#nv-cible button.nv-go{color:var(--nv-onact,#1f0d02);background:var(--nv-act,#f39a3d)}
+#nv-cible button:disabled{opacity:.45}
+#nv-cible input{color:var(--nv-ink,#f6ead6);background:var(--nv-ground,#120a06);border:2px solid var(--nv-keyb,#c98a45);min-height:44px;font-size:1.2rem;padding:0 10px}
+#nv-cible .nv-cp-nat{display:flex;gap:8px}
+#nv-cible .nv-cp-nat button{flex:1}
+@media(min-width:760px){#nv-cible{align-items:center}#nv-cible .nv-cp-boite{border-radius:14px}}
+#nv .nv-cp-raison{margin:2px 0 0;font-size:.85rem}
+#nv .nv-cp-vrais{font-size:.85rem}

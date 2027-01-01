@@ -136,9 +136,12 @@
     (v.combatants || []).forEach(function (c) { keep[c.id] = c; });
     for (k in st) if (has(st, k)) out[k] = st[k];
     out.combatants = (Array.isArray(st.combatants) ? st.combatants : []).filter(function (c) { return isObj(c) && keep[c.id]; }).map(function (c) {
-      return CS.isParty(c, st) ? c : keep[c.id];
+      if (!CS.isParty(c, st)) return keep[c.id];
+      if (!c.co) return c;
+      var o = {}, j; for (j in c) if (has(c, j)) o[j] = c[j]; o.co = keep[c.id].co; return o;   /* réponses aux attaques : sans les lignes du journal */
     });
     out.log = [];
+    delete out.coups; delete out.attente;
     delete out.map; delete out.oa; delete out.fx; delete out.env; delete out.notes;
     out.activeId = v.act || null;
     if (v.foe) out.foe = 1; else delete out.foe;
@@ -179,7 +182,12 @@
     return out;
   }
   /* ce que la joueuse a le droit de voir de combat/state, dans les deux modes */
-  function lave(st) { return isObj(st) && CS && !CS.simple(st) ? hideFull(st) : scrub(st); }
+  function lave(st) {
+    var o = isObj(st) && CS && !CS.simple(st) ? hideFull(st) : scrub(st), x, k;
+    if (!isObj(o) || !has(o, 'attente')) return o;   /* demandes « À valider » : au MJ seul */
+    x = {}; for (k in o) if (has(o, k) && k !== 'attente') x[k] = o[k];
+    return x;
+  }
 
   /* ---------- source de données : la vue publiée (combatview/live) d'abord, sinon l'état lavé ---------- */
   /* vue utilisable : Simplifié, bien formée, et pas plus ancienne de 5 s que le dernier combat/state reçu (I6 : vieil onglet MJ qui ne publie plus) */

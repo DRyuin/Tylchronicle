@@ -440,7 +440,7 @@
     }
     return ok({ de: '1d' + f + (m ? (m > 0 ? '+' : '') + m : ''), nat: nat, mod: m, gain: gain });
   };
-  /* un seul repos : la règle de la fiche (tkRest), plus PV au max et PV temporaires à 0 au repos long (pv-modele), plus les charges */
+  /* un seul repos : la règle de la fiche (tkRest, charges comprises), plus PV au max et PV temporaires à 0 au repos long (pv-modele) */
   d.repos = function (kind) {
     var g = garde(), p = P(), e, long = kind === 'l' || kind === 'long';
     if (g) return ko(g);
@@ -449,7 +449,6 @@
     ecrire(function () {
       p.tkRest(e, long ? 'long' : 'court');
       if (long) { var patch = root.tylPVm.patch(e, root.tylPVm.longRest(root.tylPVm.of(e))), k; for (k in (patch || {})) e[k] = patch[k]; }
-      rechargerCharges(e, long);
     });
     return ok();
   };
@@ -514,9 +513,6 @@
     return { max: def.max, reste: def.max - Math.min(def.max, depenseTotale(g, e)), recharge: def.recharge };
   }
   function poserCharge(e, id, used) { e.x = e.x || {}; if (!obj(e.x.chg)) e.x.chg = {}; e.x.chg[id] = used; }
-  function rechargerCharges(e, long) {
-    P().mesObjets().forEach(function (g) { var c = chargesDef(g); if (c && chargeDepensee(e, g.id) > 0 && (c.recharge === 'c' || long)) poserCharge(e, g.id, 0); });   /* même cachées */
-  }
   /* opts.d20 : le dé déjà tiré d'un pouvoir « pair / impair » ; charge et effet partent ensemble, et s'annulent ensemble */
   d.charge = function (id, delta, opts) {
     var g = garde(), e, don, c, adv = 0;
@@ -784,6 +780,17 @@
   /* ---------------- ce que l'écran de combat lit en plus de etat() : rien que le personnage de la joueuse ---------------- */
   d.cbt = {
     moi: function () { var c = P().myC(); return c ? clone(c) : null; },
+    /* attaque, dégâts ou sort de zone envoyés au MJ (combat-coups.js revérifie tout) */
+    coup: function (a) {
+      var p = P(), c = p.myC(), g = garde(), why;
+      if (g) return ko(g);
+      if (!c || !root.tylCoups) return ko('Tu n\'es pas dans un combat.');
+      if (!p.actCol()) return ko('Connexion au MJ indisponible.');
+      why = root.tylCoups.check(a, c, p.S());
+      if (why) return ko('Envoi impossible : ' + why + '.');
+      p.send(a);
+      return ok();
+    },
     extra: function () { return P().extra(); },
     epuisement: function () { return !!P().exhOn(); },
     opportunite: function () { var c = P().myC(), oa = P().S().oa; return !!(c && oa && oa.some(function (o) { return o.h === c.id; })); },
@@ -987,7 +994,7 @@
         return { id: x.id, nom: x.name, moi: !!(c && x.id === c.id), allie: pj, actif: S.activeId === x.id, pv: pj ? x.hp : null, max: pj ? x.max : null,
           etat: pj ? '' : (simple && root.tylPJ ? root.tylPJ.wordOf(x) : p.healthWord(x)), aTerre: x.hp <= 0, conditions: (x.conds || []).slice() };
       }),
-      action: !!eco.a, bonus: !!eco.b, reaction: !!eco.r,
+      action: !!eco.a, bonus: !!eco.b, reaction: !!eco.r, coups: c && c.co && c.co.l ? c.co.l : [],   /* réponses du MJ aux attaques */
       conditions: c ? (c.conds || []).map(function (k) { var du = p.durOf(c, k); return { nom: k, desc: p.cdesc(k), rounds: du ? du.n : null }; }) : [],
       mort: c && c.hp <= 0 ? { s: c.ds ? c.ds.s : 0, f: c.ds ? c.ds.f : 0 } : null,
       capacites: c && !kid ? p.capList(e).map(function (cp) { return { k: cp.k, nom: cp.n, cout: cp.cost, desc: cp.d, reste: p.capLeft(e, cp.res), raison: p.capWhy(e, cp, c, !!(act && act.id === c.id)) }; }) : [],
@@ -1021,7 +1028,7 @@
       var sl = p.tkSlots(e), hd = p.tkHD(e);
       sl.slots.forEach(function (mx, i) { if (mx > 0) s.emplacements.push({ niv: i + 1, max: mx, reste: mx - Math.min(mx, int(u.sl[i + 1], 0)) }); });
       if (sl.pact) s.pacte = { niv: sl.pact.lvl, max: sl.pact.n, reste: sl.pact.n - Math.min(sl.pact.n, u.pa) };
-      s.ressources = p.tkRes(e).map(function (r) { return { cle: r.k, nom: r.n, max: r.max, reste: r.max - Math.min(r.max, int(u.rs[r.k], 0)), recharge: r.r, desc: r.d || '' }; });
+      s.ressources = p.tkRes(e).map(function (r) { return { cle: r.k, nom: r.n, max: r.max, reste: r.max - Math.min(r.max, int(u.rs[r.k], 0)), recharge: r.r, rc: r.rc || 0, desc: r.d || '' }; });
       s.innes = innes(e);
       s.desVie = Object.keys(hd).sort(function (a, b) { return b - a; }).map(function (f) { return { f: +f, max: hd[f], reste: hd[f] - Math.min(hd[f], int(u.hd[f], 0)) }; });
     });
